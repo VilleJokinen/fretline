@@ -54,17 +54,16 @@
   <p>
     The song plays. Tap <kbd>Space</kbd> (or the pad) on every beat of <strong>{clip.name}</strong>, at least {MIN_TAPS} times. Count bar 1 as 1 2 3 4.
   </p>
-  <button class="pad" class:flash onpointerdown={tap} disabled={!app.playing}>TAP</button>
+  <button class="pad" class:flash onpointerdown={tap} disabled={!app.playing}>Tap</button>
   <p class="count" role="status">
-    {taps.length} tap{taps.length === 1 ? '' : 's'}{#if result}
+    {taps.length} {taps.length === 1 ? 'tap' : 'taps'}{#if result}
       · shift {result.shiftMs >= 0 ? '+' : '−'}{Math.abs(Math.round(result.shiftMs))} ms{#if Number.isFinite(result.bpm)}
         · {Math.round(result.bpm * 10) / 10} BPM{/if}
       · taps agree within {Math.round(result.spreadMs)} ms{/if}
   </p>
   {#snippet buttons()}
-    <Button onclick={() => (taps = [])} disabled={!taps.length}>Start over</Button>
-    <span class="grow"></span>
     <Button kind="plain" onclick={() => win.close()}>Cancel</Button>
+    <Button onclick={() => (taps = [])} disabled={!taps.length}>Start over</Button>
     <Button kind="main" onclick={use} disabled={!result}>Use taps</Button>
   {/snippet}
 </Window>
@@ -72,14 +71,19 @@
 <style>
   p {
     margin: 0 0 12px;
+    color: var(--dim);
+    font-size: 13.5px;
+  }
+  strong {
+    color: var(--ink);
   }
   .pad {
     display: block;
     width: 100%;
     height: 96px;
-    font-size: 22px;
+    border-radius: 14px;
+    font-size: 17px;
     font-weight: 700;
-    letter-spacing: 0.2em;
     margin-bottom: 10px;
   }
   .pad.flash {
@@ -88,9 +92,6 @@
   .count {
     margin: 0;
     color: var(--dim);
-    font-size: 13px;
-  }
-  .grow {
-    flex: 1;
+    font-size: 13.5px;
   }
 </style>

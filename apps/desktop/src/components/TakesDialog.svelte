@@ -140,7 +140,7 @@
   .dim,
   .note {
     color: var(--dim);
-    font-size: 13px;
+    font-size: 13.5px;
   }
   .note {
     margin: 0;

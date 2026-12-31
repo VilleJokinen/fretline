@@ -5,6 +5,7 @@
   import { searchLibrary, type SongEntry } from '../../library/library.ts';
   import type { Band } from '../../shared/shared.svelte.ts';
   import Button from '../../ui/Button.svelte';
+  import Field from '../../ui/Field.svelte';
   import Window from '../../ui/Window.svelte';
 
   let { app, band, asked, onclose: close }: { app: App; band: Band; asked: 'add' | 'rename' | 'leave' | null; onclose: () => void } = $props();
@@ -60,7 +61,7 @@
 <Window title="Add a song to {band.name}" open={asked === 'add'} width={460} onclose={close}>
   <p>The song moves to the band’s songs. Everyone in the band can play it and change it.</p>
   {#if can.length}
-    {#if can.length > 8}<input type="search" placeholder="Find a song" aria-label="Find a song to add" bind:value={query} />{/if}
+    {#if can.length > 8}<Field type="search" placeholder="Find a song" aria-label="Find a song to add" bind:value={query} />{/if}
     <div class="list" role="radiogroup" aria-label="Your songs">
       {#each found.slice(0, SHOWN) as e (e.id)}
         <label class:on={picked === e.id}>
@@ -85,11 +86,14 @@
 </Window>
 
 <Window title="Rename the band" open={asked === 'rename'} width={420} onclose={close}>
-  <input
-    type="text"
-    maxlength="40"
-    aria-label="The band’s name"
-    placeholder={band.own ? 'Your band' : 'The band’s name'}
+  <!-- svelte-ignore a11y_autofocus -->
+  <Field
+    label="The band’s name"
+    hint="Only you see this name, on this device."
+    maxlength={40}
+    autocomplete="off"
+    autofocus
+    placeholder={band.own ? 'Your band' : undefined}
     bind:value={name}
     onkeydown={(e) => {
       if (e.key !== 'Enter') return;
@@ -98,7 +102,6 @@
       rename();
     }}
   />
-  <p class="under">Only you see this name, on this device.</p>
   {#snippet buttons()}
     <Button kind="plain" onclick={close}>Cancel</Button>
     <Button kind="main" onclick={rename}>Rename</Button>
@@ -133,19 +136,20 @@
 
 <style>
   p {
-    margin: 0 0 12px;
+    margin: 0;
     color: var(--dim);
     font-size: 13.5px;
   }
-  input[type='search'],
-  input[type='text'] {
-    width: 100%;
-    margin-bottom: 8px;
+  p + p {
+    margin-top: 12px;
+  }
+  p + :global(.field) {
+    margin-top: 12px;
   }
   .list {
     display: grid;
     max-height: 320px;
-    margin: 0 -8px 12px;
+    margin: 8px -8px 12px;
     overflow-y: auto;
   }
   label {
@@ -174,16 +178,13 @@
     min-width: 0;
     overflow: hidden;
     color: var(--dim);
-    font-size: 13px;
+    font-size: 13.5px;
     text-align: right;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
   .on .artist {
     color: var(--ink);
-  }
-  .under {
-    margin: 0;
   }
   .err {
     color: var(--danger);

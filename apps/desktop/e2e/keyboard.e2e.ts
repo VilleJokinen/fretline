@@ -31,7 +31,7 @@ test('a new song: from the New song button to a saved riff', async ({ page }) =>
   await songs.show(page);
   await page.getByRole('button', { name: 'New song' }).focus();
   await page.keyboard.press('Enter');
-  await expect(page.getByRole('textbox', { name: 'Title' })).toBeFocused();
+  await expect(page.getByRole('textbox', { name: 'Name' })).toBeFocused();
   await page.keyboard.type('Keys only');
   await page.keyboard.press('Enter');
   await expect.poll(() => app(page, (a) => `${a.current?.title} ${a.editing}`)).toBe('Keys only true');

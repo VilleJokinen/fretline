@@ -71,7 +71,7 @@
     </ol>
   {:else if backing.available}
     <p>A song, a stem or a loop you own. You line it up with this tab, and it plays with the tab, your takes and the click. It stays on your computer.</p>
-    <p class="dim">
+    <p>
       MP3, WAV, FLAC, OGG or M4A, up to {MAX_BACKING_MS / 60_000} min and {formatBytes(MAX_BACKING_BYTES).replace('.0', '')} a file. You can also drag a file
       into the window.
     </p>
@@ -88,7 +88,7 @@
     {/if}
     <Button kind="main" onclick={again}>Choose another file</Button>
   {:else if imp}
-    <Button onclick={close}>Cancel</Button>
+    <Button kind="plain" onclick={close}>Cancel</Button>
   {:else}
     <Button kind="plain" onclick={close}>Cancel</Button>
     <Button kind="main" onclick={() => ((view.adding = false), view.chooseFile())}>Choose a file</Button>
@@ -98,6 +98,8 @@
 <style>
   p {
     margin: 0;
+    color: var(--dim);
+    font-size: 13.5px;
   }
   p + p {
     margin-top: 10px;

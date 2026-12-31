@@ -102,10 +102,10 @@
   }
   .content :global(.dim-small) {
     color: var(--dim);
-    font-size: 13px;
+    font-size: 13.5px;
   }
   .content :global(.warn) {
     color: var(--danger);
-    font-size: 13px;
+    font-size: 13.5px;
   }
 </style>

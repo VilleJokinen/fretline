@@ -138,12 +138,13 @@ test('in a shared song a bandmate deletes only their own take, for everyone', as
   await expect.poll(() => takes(owner), { timeout: 15_000 }).toBe(2);
   await app(mate, (a) => (a.takesOpen = true));
   await expect(sheet(mate)).toContainText('Deleting removes it for everyone, with no undo.');
-  // Two steps: the first tap asks, No and Escape back out, and nothing is gone before Yes.
+  // Two steps: the first tap asks, Cancel and Escape back out, and nothing is gone before Delete.
   const del = sheet(mate).getByRole('button', { name: /^Delete Take/ });
   const question = sheet(mate).getByRole('group', { name: /^Delete Take \d for everyone\?$/ });
-  const no = sheet(mate).getByRole('button', { name: /^No, keep Take/ });
+  const no = sheet(mate).getByRole('button', { name: /^Cancel, keep Take/ });
   await del.click();
-  await expect(question).toContainText('Delete for everyone?');
+  await expect(question).toContainText(/Delete Take \d for everyone\?/);
+  await expect(question).toContainText('can’t be brought back');
   await expect(no).toBeFocused();
   await no.click();
   await expect(question).toHaveCount(0);
@@ -163,7 +164,7 @@ test('in a shared song a bandmate deletes only their own take, for everyone', as
   expect(await takes(owner)).toBe(2);
   await del.click();
   await sheet(mate)
-    .getByRole('button', { name: /^Yes, delete Take/ })
+    .getByRole('button', { name: /^Delete Take \d for everyone$/ })
     .click();
   await expect.poll(() => takes(owner), { timeout: 15_000 }).toBe(1);
   // The Tracks view on a wide screen asks the same.
@@ -175,7 +176,7 @@ test('in a shared song a bandmate deletes only their own take, for everyone', as
   const inspector = owner.locator('.side.take');
   await inspector.getByRole('button', { name: /^Delete take/ }).click();
   await expect(inspector.getByRole('group', { name: /for everyone\?$/ })).toBeVisible();
-  await inspector.getByRole('button', { name: /^No, keep/ }).click();
+  await inspector.getByRole('button', { name: /^Cancel, keep/ }).click();
   expect(await takes(owner)).toBe(1);
   await owner.context().close();
   await mate.context().close();

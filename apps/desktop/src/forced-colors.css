@@ -60,6 +60,9 @@
   .warn-box,
   .signin,
   .problem,
+  .trouble,
+  .restored,
+  .empty-tab,
   .stage > .status,
   .fretboard,
   .app:not(.phone, .practice) > main,
@@ -138,6 +141,11 @@
   }
   .scroller .beat {
     border-color: Highlight !important;
+  }
+
+  /* A new song's empty tab. */
+  .empty-tab :is(.string, .bar-line, .pulse) {
+    background: CanvasText !important;
   }
 
   /* The days of this week, today apart. */

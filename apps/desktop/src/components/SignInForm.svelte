@@ -5,6 +5,8 @@
 <script lang="ts">
   import { focusNextStep } from '../platform/focus.ts';
   import type { App } from '../app.svelte.ts';
+  import Button from '../ui/Button.svelte';
+  import Field from '../ui/Field.svelte';
 
   let { app, why }: { app: App; why: string } = $props();
   const account = $derived(app.account);
@@ -23,8 +25,8 @@
         void account.sendCode(email);
       }}
     >
-      <input type="email" autocomplete="email" placeholder="you@example.com" aria-label="Email" bind:value={email} />
-      <button class="primary" type="submit" disabled={account.busy || !email.trim()}>{account.busy ? 'Sending…' : 'Send code'}</button>
+      <Field type="email" autocomplete="email" placeholder="you@example.com" aria-label="Email" bind:value={email} />
+      <Button kind="main" type="submit" disabled={!email.trim()} busy={account.busy} busyWord="Sending">Send code</Button>
     </form>
     <p class="fine">We email you a 6-digit code. No password.</p>
   {:else}
@@ -38,17 +40,16 @@
       }}
     >
       <!-- svelte-ignore a11y_autofocus -->
-      <input
-        type="text"
+      <Field
         inputmode="numeric"
         autocomplete="one-time-code"
-        maxlength="8"
+        maxlength={8}
         placeholder="6-digit code"
         aria-label="Sign-in code"
         autofocus
         bind:value={code}
       />
-      <button class="primary" type="submit" disabled={account.busy || code.trim().length < 6}>Sign in</button>
+      <Button kind="main" type="submit" disabled={code.trim().length < 6} busy={account.busy} busyWord="Signing in">Sign in</Button>
     </form>
     <p class="fine">
       {account.notice || `We sent a code to ${account.pendingEmail}.`}
@@ -62,40 +63,38 @@
 
 <style>
   .signin {
-    margin-top: 12px;
-    padding: 12px;
-    border-radius: 12px;
+    margin-top: 14px;
+    padding: 16px;
+    border-radius: 14px;
     background: var(--key);
   }
   .why {
-    margin: 0 0 8px;
-    font-size: 13px;
+    margin: 0 0 10px;
+    font-size: 13.5px;
   }
   form {
     display: flex;
     gap: 8px;
   }
-  input {
+  form > :global(.field) {
     flex: 1;
-    min-width: 0;
   }
-  .fine {
-    margin: 6px 0 0;
-    font-size: 12px;
-    color: var(--dim);
-  }
-  .link {
-    background: none;
-    border: 0;
-    padding: 0;
-    color: var(--ink);
-    text-decoration: underline;
-    font-size: 12px;
-    cursor: pointer;
-  }
+  .fine,
   .err {
     margin: 8px 0 0;
-    font-size: 13px;
+    color: var(--dim);
+    font-size: 12.5px;
+  }
+  .link {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--ink);
+    font-size: inherit;
+    text-decoration: underline;
+  }
+  .err {
     color: var(--danger);
+    font-size: 13.5px;
   }
 </style>

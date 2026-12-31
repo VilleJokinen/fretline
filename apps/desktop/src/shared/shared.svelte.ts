@@ -183,6 +183,8 @@ export class SharedSongs {
   error = $state<string | null>(null);
   /** What would fix the last error: signing in, or Bands (docs/29). */
   errorNeeds = $state<'signIn' | 'bands' | null>(null);
+  /** The server's answer behind `error`; 0 when there was none. */
+  errorStatus = 0;
   /** The open song's room has open invites (owner only). */
   invites = $state.raw<OpenInvite[] | null>(null);
   /** The open song's recordings against the band's quota; null until loaded or on an older server. */
@@ -1189,6 +1191,7 @@ export class SharedSongs {
       this.errorNeeds = null;
       return;
     }
+    this.errorStatus = e instanceof ShareError ? e.status : 0;
     this.error = e instanceof ShareError ? e.message : `${what}: ${String(e)}`;
     this.errorNeeds = e instanceof ShareError ? (e.status === 401 ? 'signIn' : e.status === 402 ? 'bands' : null) : null;
   }
@@ -1485,26 +1488,40 @@ export class SharedSongs {
     }
   }
 
+  /** The open song as it was right after batch `seq` (0: as it was shared). Throws when the server doesn't have it any more. */
+  async songAt(seq: number): Promise<Song> {
+    if (!this.conn) throw new ShareError('This shared song isn’t connected.');
+    const { keys } = await keysAt(this.conn.shared, seq);
+    return flatten(new Map(Object.entries(keys)));
+  }
+
   /**
    * Bring the song back to how it was right after batch `seq`, as a new edit everyone gets
    * (so it shows in the history too and can itself be restored away).
    */
-  async restore(seq: number): Promise<void> {
+  async restore(seq: number): Promise<boolean> {
     const s = this.conn?.shared;
     const conn = this.conn;
-    if (!s || !conn?.editable) return this.app.notify(this.blocker ?? 'Not connected.');
+    if (!s || !conn?.editable) {
+      this.app.notify(this.blocker ?? 'Not connected.');
+      return false;
+    }
     try {
-      const { keys } = await keysAt(s, seq);
-      const song = flatten(new Map(Object.entries(keys)));
+      const song = await this.songAt(seq);
       const sent = conn.edit(song);
-      if (sent === 'tooBig') return; // the connection said why
-      if (!sent) return this.app.notify('That version is the same as now.');
+      if (sent === 'tooBig') return false; // the connection said why
+      if (!sent) {
+        this.app.notify('That version is the same as now.');
+        return false;
+      }
       const live = conn.doc?.song;
       if (live) this.app.applySharedSong(live);
       await this.loadHistory();
       this.app.notify('Restored. Everyone sees it now.');
+      return true;
     } catch (e) {
       this.app.notify(e instanceof ShareError ? e.message : `Couldn’t restore: ${String(e)}`);
+      return false;
     }
   }
 }

@@ -31,5 +31,7 @@
 <style>
   p {
     margin: 0;
+    color: var(--dim);
+    font-size: 13.5px;
   }
 </style>

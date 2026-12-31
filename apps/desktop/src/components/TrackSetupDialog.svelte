@@ -1,20 +1,30 @@
 <script lang="ts">
   import { BASS_TUNINGS, bassPresetFor, bassPresetNames, GUITAR_TUNINGS, LIMITS, STRING_COUNTS, firstAscendingString, parsePitch, type Track } from '@fretline/song-core';
   import type { App } from '../app.svelte.ts';
-  import Minus from '../ui/icons/Minus.svelte';
-  import Plus from '../ui/icons/Plus.svelte';
   import Button from '../ui/Button.svelte';
+  import ChoiceBar from '../ui/ChoiceBar.svelte';
+  import Field from '../ui/Field.svelte';
+  import IconButton from '../ui/IconButton.svelte';
+  import Bass from '../ui/icons/Bass.svelte';
+  import Drums from '../ui/icons/Drums.svelte';
+  import Guitar from '../ui/icons/Guitar.svelte';
+  import PianoKeys from '../ui/icons/PianoKeys.svelte';
+  import Trash from '../ui/icons/Trash.svelte';
+  import Select from '../ui/Select.svelte';
   import Window from '../ui/Window.svelte';
+  import { noteName } from './tuningNames.ts';
 
   let { app }: { app: App } = $props();
   let keep = $state<'pitches' | 'frets'>('pitches');
 
-  const ADD = [
-    ['guitar', 'Add guitar'],
-    ['bass', 'Add bass'],
-    ['drums', 'Add drums'],
-    ['keys', 'Add keys'],
-  ] as const;
+  const KINDS = {
+    guitar: { icon: Guitar, name: 'Guitar' },
+    bass: { icon: Bass, name: 'Bass' },
+    drums: { icon: Drums, name: 'Drums' },
+    keys: { icon: PianoKeys, name: 'Keys' },
+  } as const;
+  const ADD = Object.keys(KINDS) as (keyof typeof KINDS)[];
+  const CAPO = Array.from({ length: 13 }, (_, n) => ({ value: String(n), label: n ? `Capo ${n}` : 'No capo' }));
   const song = $derived(app.editSong);
   const editing = $derived(song?.tracks[app.editTrack]?.id);
   const fretted = (t: Track) => t.kind === 'guitar' || t.kind === 'bass';
@@ -33,12 +43,7 @@
     if (!v) el.value = t.name;
     else if (v !== t.name) app.runEdit({ kind: 'trackProps', trackId: t.id, props: { name: v } });
   }
-  function capo(t: Track, el: HTMLInputElement) {
-    const n = Number(el.value || 0);
-    if (!Number.isInteger(n) || n < 0 || n > 12) {
-      el.value = String(t.capo ?? 0);
-      return;
-    }
+  function capo(t: Track, n: number) {
     if (n !== (t.capo ?? 0)) app.runEdit({ kind: 'trackProps', trackId: t.id, props: { capo: n } });
   }
   // Custom tuning: one pitch per string, highest first, applied with the keep-pitches/keep-frets choice below.
@@ -51,12 +56,13 @@
     const up = firstAscendingString(custom.pitches.map((p) => parsePitch(p.trim())!));
     return up ? `String ${up} is higher than string ${up - 1}; list strings from the highest down.` : '';
   });
+  const counts = (t: Track) => STRING_COUNTS[t.kind as 'guitar' | 'bass'];
   function openCustom(t: Track) {
     custom = { id: t.id, pitches: [...(t.tuning ?? [])], name: t.tuningName ?? '' };
   }
   function addString(t: Track, delta: 1 | -1) {
     if (!custom) return;
-    const { min, max } = STRING_COUNTS[t.kind as 'guitar' | 'bass'];
+    const { min, max } = counts(t);
     const n = custom.pitches.length + delta;
     if (n < min || n > max) return;
     custom.pitches = delta > 0 ? [...custom.pitches, custom.pitches.at(-1) ?? 'E2'] : custom.pitches.slice(0, -1);
@@ -67,203 +73,230 @@
     app.runEdit({ kind: 'retune', trackId: t.id, tuning, keep, name: custom.name.trim() || undefined });
     custom = null;
   }
-  function onTuning(t: Track, el: HTMLSelectElement) {
-    if (el.value === CUSTOM) {
-      openCustom(t);
-      el.value = presetOf(t);
-    } else retune(t, el.value);
+  function onTuning(t: Track, value: string) {
+    if (value === CUSTOM) openCustom(t);
+    else if (value) retune(t, value);
   }
   function retune(t: Track, name: string, from?: Record<string, string[]>) {
     const tuning = from ? from[name] : presets(t).find(([n]) => n === name)?.[1];
     if (tuning) app.runEdit({ kind: 'retune', trackId: t.id, tuning, keep, name });
   }
+  const full = $derived((song?.tracks.length ?? 0) >= LIMITS.maxTracks);
+  /** Why a track can't be removed. */
+  const stays = (t: Track) =>
+    song?.tracks.length === 1 ? 'A song has at least one track, so this one can’t be removed.' : t.id === editing ? 'You are editing this track. Pick another one in Edit to remove it.' : '';
+
+  function close() {
+    custom = null;
+    app.trackSetupOpen = false;
+  }
+  // Esc leaves the tuning by hand first.
+  function onkeydown(e: KeyboardEvent) {
+    if (e.key !== 'Escape' || e.defaultPrevented || !custom) return;
+    e.preventDefault();
+    custom = null;
+  }
 </script>
 
-<Window title="Track setup" open={app.trackSetupOpen} width={640} onclose={() => (app.trackSetupOpen = false)}>
-  <p class="sub">Changes apply right away; Ctrl+Z in the editor undoes them.</p>
+<Window title="Tracks and tuning" open={app.trackSetupOpen} width={720} onclose={close} {onkeydown}>
+  <p>Changes apply right away. Ctrl+Z in Edit undoes them.</p>
   {#if song}
     <ul>
       {#each song.tracks as t, i (t.id)}
-        <li>
-          <span class="dot" class:on={t.id === editing} title={t.id === editing ? 'The track you are editing' : undefined}></span>
-          <input class="name" maxlength="40" aria-label="Track {i + 1} name" value={t.name} onchange={(e) => rename(t, e.currentTarget)} />
-          <span class="kind">{t.kind}</span>
-          {#if t.kind === 'bass'}
-            <span class="count" role="group" aria-label="{t.name} strings">
-              <button type="button" aria-pressed={bassCount(t) === 4} onclick={() => bassStrings(t, 4)}>4</button>
-              <button type="button" aria-pressed={bassCount(t) === 5} onclick={() => bassStrings(t, 5)}>5</button>
-            </span>
-          {:else}
-            <span></span>
-          {/if}
-          {#if fretted(t)}
-            <select aria-label="{t.name} tuning" value={presetOf(t)} onchange={(e) => onTuning(t, e.currentTarget)}>
-              {#if !presetOf(t)}
-                <option value="">{t.tuningName ?? t.tuning?.join(' ')}</option>
-              {/if}
-              {#each presets(t) as [name] (name)}
-                <option value={name}>{name}</option>
-              {/each}
-              <option value={CUSTOM}>Custom…</option>
-            </select>
-            <label class="capo">
-              Capo
-              <input type="number" min="0" max="12" aria-label="{t.name} capo" value={t.capo ?? 0} onchange={(e) => capo(t, e.currentTarget)} />
-            </label>
-          {:else}
-            <span></span><span></span>
-          {/if}
-          <button
-            aria-label="Remove {t.name}"
-            title={t.id === editing ? 'You are editing this track: pick another one from the Edit menu to remove it' : 'Remove this track and its notes'}
-            disabled={t.id === editing || song.tracks.length === 1}
-            onclick={() => app.runEdit({ kind: 'removeTrack', trackId: t.id })}>Remove</button
-          >
+        {@const Kind = KINDS[t.kind].icon}
+        {@const why = stays(t)}
+        <li class="card">
+          <div class="line">
+            <span class="kind"><Kind size={22} /><span class="sr-only">{KINDS[t.kind].name}</span></span>
+            <div class="name"><Field aria-label="Track {i + 1} name" maxlength={40} value={t.name} onchange={(e) => rename(t, e.currentTarget)} /></div>
+            {#if t.kind === 'bass'}
+              <ChoiceBar
+                label="{t.name} strings"
+                options={[
+                  { value: 4, label: '4', title: '4 strings' },
+                  { value: 5, label: '5', title: '5 strings' },
+                ]}
+                bind:value={() => bassCount(t), (n) => bassStrings(t, n)}
+              />
+            {/if}
+            {#if fretted(t)}
+              <div class="tuning">
+                <Select aria-label="{t.name} tuning" bind:value={() => (custom?.id === t.id ? CUSTOM : presetOf(t)), (v) => onTuning(t, v)}>
+                  {#if !presetOf(t)}<option value="">{t.tuningName ?? t.tuning?.map(noteName).reverse().join(' ')}</option>{/if}
+                  {#each presets(t) as [name] (name)}<option value={name}>{name}</option>{/each}
+                  <option value={CUSTOM}>Another tuning</option>
+                </Select>
+              </div>
+              <div class="capo">
+                <Select aria-label="{t.name} capo" options={CAPO} bind:value={() => String(t.capo ?? 0), (v) => capo(t, Number(v))} />
+              </div>
+            {/if}
+            <IconButton
+              icon={Trash}
+              label="Remove {t.name}"
+              disabled={!!why}
+              aria-describedby={why ? `why-${t.id}` : undefined}
+              onclick={() => app.runEdit({ kind: 'removeTrack', trackId: t.id })}
+            />
+          </div>
+          {#if why}<p class="why" id="why-{t.id}">{why}</p>{/if}
           {#if custom?.id === t.id}
-            <div class="custom">
-              <div class="strings" role="group" aria-label="{t.name} custom tuning">
+            <form
+              class="custom"
+              onsubmit={(e) => {
+                e.preventDefault();
+                applyCustom(t);
+              }}
+            >
+              <div class="strings" role="group" aria-label="{t.name}, tuning by hand">
                 {#each custom.pitches as _p, k (k)}
                   <label>
                     {k + 1}
-                    <input aria-label="{t.name} string {k + 1}" maxlength="4" bind:value={custom.pitches[k]} />
+                    <input type="text" aria-label="{t.name} string {k + 1}" maxlength="4" autocomplete="off" bind:value={custom.pitches[k]} />
                   </label>
                 {/each}
-                <button type="button" aria-label="Add string" title="Add a string" onclick={() => addString(t, 1)}><Plus size={14} /></button>
-                <button type="button" aria-label="Remove string" title="Remove the lowest string" onclick={() => addString(t, -1)}><Minus size={14} /></button>
+                <Button disabled={custom.pitches.length >= counts(t).max} onclick={() => addString(t, 1)}>Add a string</Button>
+                <Button disabled={custom.pitches.length <= counts(t).min} onclick={() => addString(t, -1)}>Remove the lowest</Button>
               </div>
-              <label class="tname">
-                Name (optional)
-                <input maxlength="40" aria-label="{t.name} tuning name" bind:value={custom.name} />
-              </label>
-              <p class="err" role="status">{customError}</p>
-              <div class="row">
-                <button type="button" disabled={!!customError} onclick={() => applyCustom(t)}>Apply tuning</button>
-                <button type="button" onclick={() => (custom = null)}>Cancel</button>
+              <p class:err={customError} role="status">{customError || 'String 1 is the highest.'}</p>
+              <div class="apply">
+                <div class="name"><Field aria-label="{t.name} tuning name" placeholder="A name for it, if you like" maxlength={40} bind:value={custom.name} /></div>
+                <Button kind="plain" onclick={() => (custom = null)}>Cancel</Button>
+                <Button type="submit" disabled={!!customError}>Apply tuning</Button>
               </div>
-            </div>
+            </form>
           {/if}
         </li>
       {/each}
     </ul>
-    <fieldset class="card">
-      <legend>When the tuning changes</legend>
-      <label><input type="radio" bind:group={keep} value="pitches" /> Keep the pitches (frets move)</label>
-      <label><input type="radio" bind:group={keep} value="frets" /> Keep the frets (the tab stays, the sound changes)</label>
-    </fieldset>
+    <div class="row">
+      <strong id="add-track">Add a track</strong>
+      <div class="adds" role="group" aria-labelledby="add-track">
+        {#each ADD as kind (kind)}
+          <Button icon={KINDS[kind].icon} aria-label="Add {kind}" disabled={full} onclick={() => app.runEdit({ kind: 'addTrack', trackKind: kind })}>{KINDS[kind].name}</Button>
+        {/each}
+      </div>
+      {#if full}<p>A song has {LIMITS.maxTracks} tracks at most.</p>{/if}
+    </div>
+    {#if song.tracks.some(fretted)}
+      <div class="row">
+        <strong id="keep-what">When a tuning changes</strong>
+        <ChoiceBar
+          labelledby="keep-what"
+          options={[
+            { value: 'pitches', label: 'Keep the notes' },
+            { value: 'frets', label: 'Keep the frets' },
+          ]}
+          bind:value={keep}
+        />
+        <p role="status">{keep === 'pitches' ? 'It sounds the same, and the frets move.' : 'The tab stays, and it sounds different.'}</p>
+      </div>
+    {/if}
   {/if}
-  {#snippet buttons()}
-    {#each ADD as [kind, word] (kind)}
-      <Button disabled={(song?.tracks.length ?? 0) >= LIMITS.maxTracks} onclick={() => app.runEdit({ kind: 'addTrack', trackKind: kind })}>{word}</Button>
-    {/each}
-    <span class="spacer"></span>
-    <Button onclick={() => (app.trackSetupOpen = false)}>Done</Button>
-  {/snippet}
+  {#snippet buttons()}<Button kind="main" onclick={close}>Done</Button>{/snippet}
 </Window>
 
 <style>
-  /* Inside the card, not across its edge. */
-  legend {
-    float: left;
-    padding: 0;
-  }
-  .sub {
+  p {
     margin: 0;
     color: var(--dim);
-    font-size: 13px;
+    font-size: 13.5px;
   }
   ul {
-    list-style: none;
+    display: grid;
+    gap: 6px;
     margin: 14px 0 0;
     padding: 0;
+    list-style: none;
   }
-  .dot {
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    justify-self: center;
+  .card {
+    padding: 10px 8px 10px 14px;
+    border-radius: 14px;
+    background: var(--key);
   }
-  .dot.on {
-    background: var(--ink);
-  }
-  li {
-    display: grid;
-    grid-template-columns: 1.5em 1fr 4em 5em 11em 6.5em 5.5em;
+  .line {
+    display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 8px;
-    padding: 6px 0;
-    border-top: 1px solid var(--line);
+  }
+  .kind {
+    display: grid;
+    flex: none;
+    width: 26px;
   }
   .name {
+    flex: 1 1 130px;
     min-width: 0;
   }
-  .custom {
-    grid-column: 1 / -1;
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    padding: 6px 0 2px 1.5em;
+  .tuning {
+    flex: 0 1 178px;
+    min-width: 130px;
   }
-  .strings {
+  .capo {
+    flex: 0 0 104px;
+  }
+  .why,
+  .custom {
+    margin: 4px 6px 0 34px;
+  }
+  .why {
+    font-size: 12.5px;
+  }
+  .custom {
+    display: grid;
+    gap: 8px;
+    margin-top: 10px;
+  }
+  .strings,
+  .apply {
     display: flex;
     flex-wrap: wrap;
     align-items: end;
     gap: 6px;
   }
-  .strings label,
-  .tname {
-    display: flex;
-    flex-direction: column;
+  .strings label {
+    display: grid;
     gap: 2px;
-    font-size: 12px;
     color: var(--dim);
+    font-size: 12.5px;
+    text-align: center;
   }
   .strings input {
-    width: 3.6em;
+    width: 46px;
+    height: 36px;
+    padding: 0 4px;
+    text-align: center;
   }
   .err {
-    margin: 0;
-    min-height: 1.2em;
-    font-size: 12px;
     color: var(--danger);
+  }
+  /* A quiet button would not show on the card's own shade. */
+  .custom :global(button.part:not(.ghost)) {
+    background: var(--key2);
+  }
+  .card :global(.segmented) {
+    background: var(--frame);
   }
   .row {
     display: flex;
-    gap: 8px;
-  }
-  .count {
-    display: flex;
-    gap: 2px;
-  }
-  .count button[aria-pressed='true'] {
-    background: var(--ink);
-    color: var(--on-ink);
-  }
-  .kind {
-    color: var(--dim);
-    font-size: 13px;
-  }
-  .capo {
-    display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 4px;
-    font-size: 13px;
-    color: var(--dim);
+    gap: 6px 12px;
+    margin-top: 16px;
   }
-  .capo input {
-    width: 3.5em;
+  .row strong {
+    width: 164px;
+    font-weight: 600;
   }
-  fieldset {
-    margin: 12px 0 0;
-    padding: 8px 12px;
-    font-size: 13px;
+  .adds {
     display: flex;
-    flex-direction: column;
-    gap: 4px;
-    border: 0;
-    border-radius: 12px;
-    background: var(--key);
+    flex-wrap: wrap;
+    gap: 6px;
   }
-  .spacer {
-    flex: 1;
+  @media (pointer: coarse) {
+    .strings input {
+      height: 44px;
+    }
   }
 </style>

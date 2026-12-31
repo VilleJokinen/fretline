@@ -703,13 +703,13 @@ test.describe('context menus', () => {
     await expect(library(page).locator('.title')).toHaveCount(0);
   });
 
-  test('Edit tags… saves tags that the Tags filter then lists', async ({ page }) => {
+  test('Tags saves tags that the Tags filter then lists', async ({ page }) => {
     const song = JSON.parse(readFileSync(join(FIXTURES, 'valid/minimal.json'), 'utf8'));
     song.meta.title = 'Zz Tag Me';
     await importFile(page, 'tagme.json', JSON.stringify(song));
     await expect.poll(async () => (await state(page)).title).toBe('Zz Tag Me');
     await songs.menu(page, 'Zz Tag Me', 'Tags');
-    await page.getByRole('dialog').getByRole('combobox').fill('Zz Riff, zz-slow');
+    await page.getByRole('dialog').getByLabel('Tags', { exact: true }).fill('Zz Riff, zz-slow');
     await page.keyboard.press('Enter');
     await expect
       .poll(() => page.evaluate(() => (window as any).fretline.entries.find((e: any) => e.title === 'Zz Tag Me')?.tags))

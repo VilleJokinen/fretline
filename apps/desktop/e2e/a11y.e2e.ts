@@ -202,7 +202,7 @@ for (const theme of ['dark', 'light'] as const) {
     expect(bad).toEqual([]);
   });
 
-  test(`${theme}: Mix, track setup, Harmonize and the editor's details`, async ({ page }) => {
+  test(`${theme}: Mix, Tracks and tuning, Harmonize and the editor's details`, async ({ page }) => {
     await load(page);
     await page.evaluate((t) => {
       const a = (window as any).fretline;
@@ -232,7 +232,7 @@ for (const theme of ['dark', 'light'] as const) {
     }
     await page.evaluate(() => ((window as any).fretline.trackSetupOpen = true));
     await expect(page.getByRole('dialog')).toBeVisible();
-    await check('Track setup');
+    await check('Tracks and tuning');
     await page.keyboard.press('Escape');
     await expect(page.getByRole('dialog')).toBeHidden();
     await page.evaluate(() => (window as any).fretline.openHarmonize());

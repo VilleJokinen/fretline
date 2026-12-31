@@ -105,7 +105,8 @@ test('start a band: explain, sign in, Bands, invite; the bandmate joins from the
   await band.evaluate((url) => (window as any).fretline.updateSettings((s: any) => (s.sharing.server = url)), SYNC_URL);
   await band.goto(`/?invite${link.slice(link.indexOf('#'))}`);
   const join = band.locator('dialog[open]');
-  await expect(join.getByRole('heading', { name: `Ville invited you to “${TITLE}”` })).toBeVisible();
+  await expect(join.getByRole('heading', { name: 'Join Ville’s band' })).toBeVisible();
+  await expect(join.getByText(`Ville invited you to “${TITLE}”`)).toBeVisible();
   await expect(join.getByText('works right here in your browser')).toBeVisible();
   // No link to paste, no Join until signed in, and a name to give the band.
   await expect(join.getByRole('textbox', { name: 'Invite link' })).toHaveCount(0);

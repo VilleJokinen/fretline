@@ -2069,15 +2069,23 @@ export class App {
     this.historyOpen = true;
   }
 
+  /** One of `revisions` as a song, for the history to compare. */
+  async songAtRevision(r: Revision): Promise<Song | undefined> {
+    const cur = this.current;
+    if (!cur) return undefined;
+    const data = r.current ? (await this.library.read(cur.id))?.data : await this.library.readRevision!(cur.id, r.revision);
+    return data === undefined ? undefined : songOf(prepare('json', data));
+  }
+
   /** Make an earlier revision the newest one (a new revision, so the restore itself can be undone). */
-  async restoreRevision(revision: number): Promise<void> {
+  async restoreRevision(revision: number): Promise<boolean> {
     const cur = this.current;
     const lib = this.library;
-    if (!cur || !lib.readRevision || !lib.saveSong) return;
+    if (!cur || !lib.readRevision || !lib.saveSong) return false;
     try {
       await this.flushSave();
       const old = songOf(prepare('json', await lib.readRevision(cur.id, revision)));
-      if (!old) throw new Error(`revision ${revision} isn’t a valid song`);
+      if (!old) throw new Error(`version ${revision} isn’t a valid song`);
       const base = await this.storedRevision(cur.id);
       if (base === null) throw new Error('the song is no longer in the library');
       this.markOwnWrite(cur.id);
@@ -2099,9 +2107,11 @@ export class App {
         await this.refreshLibrary();
         await this.open(this.entries.find((e) => e.id === cur.id) ?? cur, false);
       }
-      this.notify(`Restored revision ${revision}.`);
+      this.notify(`Restored version ${revision}.`);
+      return true;
     } catch (e) {
-      this.notify(`Couldn’t restore revision ${revision}: ${(e as Error).message}`);
+      this.notify(`Couldn’t restore version ${revision}: ${(e as Error).message}`);
+      return false;
     }
   }
   private pendingBar: number | null = null;
