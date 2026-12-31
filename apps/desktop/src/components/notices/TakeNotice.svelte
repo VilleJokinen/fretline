@@ -1,4 +1,4 @@
-<!-- A browser that won't store a take (full storage) leaves it in memory only: this stays until it is dealt with. -->
+<!-- A take that couldn't be stored (full storage, a full disk) is in memory only: this stays until it is dealt with. -->
 <script lang="ts">
   import { tick } from 'svelte';
   import type { App } from '../../app.svelte.ts';
@@ -22,9 +22,11 @@
 </script>
 
 <NoticeLine title="Take not saved" icon={Warning} data-notice="take">
-  {seconds} s, {rec.unsaved?.songTitle}. {rec.unsaved?.full === false
-    ? 'Storing it failed. Save it again, or download it.'
-    : 'This browser has no room for it. Delete takes you don’t need and save again, or download it.'}
+  {seconds} s, {rec.unsaved?.songTitle}. {!app.inBrowser
+    ? 'Storing it failed. Free some space if the disk is full and save again, or export it to another disk.'
+    : rec.unsaved?.full === false
+      ? 'Storing it failed. Save it again, or download it.'
+      : 'This browser has no room for it. Delete takes you don’t need and save again, or download it.'}
   {#snippet actions()}
     <div class="buttons" bind:this={buttons}>
       {#if asking}
@@ -40,7 +42,7 @@
         {:else if app.backing && !(app.place === 'song' && app.mode === 'tracks')}
           <Button kind="plain" size="small" onclick={() => (app.showSong(), app.setMode('tracks'))}>Show in Tracks</Button>
         {/if}
-        <Button kind="plain" size="small" onclick={() => void rec.downloadUnsaved()}>Download WAV</Button>
+        <Button kind="plain" size="small" onclick={() => void rec.downloadUnsaved()}>{app.inBrowser ? 'Download WAV' : 'Export WAV'}</Button>
         <Button kind={main} size="small" disabled={rec.status !== 'idle'} onclick={() => void rec.saveUnsaved()}>Save again</Button>
       {/if}
     </div>

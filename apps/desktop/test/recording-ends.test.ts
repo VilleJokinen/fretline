@@ -60,6 +60,8 @@ function pack(stamps: [number, number][], samples: Float32Array): ArrayBuffer {
   return buf;
 }
 
+const FULL = 'No space left on device (os error 28)';
+
 /** A player, a recorder and an app that only do what a take needs. The song's time is the tests' to move. */
 function setup(o: { spools?: boolean; countIn?: boolean } = {}) {
   const files = new Map<string, Uint8Array>();
@@ -75,6 +77,8 @@ function setup(o: { spools?: boolean; countIn?: boolean } = {}) {
   /** How long the recorder has been capturing: all of it is handed over at the end. */
   let capturedMs = 0;
   let failWrite: Error | null = null;
+  /** How much of the take the recovery copy got (ms), before the disk was full. */
+  let copyMs = Infinity;
   let onWrite = async (_file: string) => {};
   let onRead = async (_file: string) => {};
   let end = (got: { info: { stamps: unknown }; samples: ArrayBuffer }) => got;
@@ -177,9 +181,20 @@ function setup(o: { spools?: boolean; countIn?: boolean } = {}) {
       const now = performance.now();
       const stamps: [number, number][] = [];
       for (let f = 0; f < frames; f += 480) stamps.push([f, now - capturedMs + f / 48]);
-      if (o.spools && spooling) spooled.set(spooling, pack(stamps, new Float32Array(frames).fill(0.2)));
+      const copied = Math.min(frames, copyMs * 48);
+      if (o.spools && spooling) {
+        const theirs = stamps.filter(([f]) => f < copied);
+        spooled.set(spooling, pack(theirs, new Float32Array(copied).fill(0.2)));
+      }
       return end({
-        info: { frames, sampleRate: RATE, overruns: 0, stamps, beganAtMs: now - capturedMs },
+        info: {
+          frames,
+          sampleRate: RATE,
+          overruns: 0,
+          stamps,
+          beganAtMs: now - capturedMs,
+          ...(o.spools && { spooled: copied === frames }),
+        },
         samples: new Float32Array(frames).fill(0.2).buffer,
       } as never);
     },
@@ -197,8 +212,12 @@ function setup(o: { spools?: boolean; countIn?: boolean } = {}) {
     },
     delete: async (song: string, file: string) => void files.delete(`${song}/${file}`),
     ...(o.spools && {
-      spoolMeta: async (id: string, meta: string) => void metas.set(id, meta),
-      spools: async () => [...spooled].map(([id, b]) => ({ id, meta: metas.get(id) ?? null, bytes: b.byteLength, ageSecs: 5 })),
+      spoolMeta: async (id: string, meta: string) => {
+        if (copyMs !== Infinity) throw new Error(FULL);
+        metas.set(id, meta);
+      },
+      spools: async () =>
+        [...spooled].map(([id, b]) => ({ id, meta: metas.get(id) ?? null, bytes: unpackSpool(b).samples.byteLength, ageSecs: 5 })),
       spoolRead: async (id: string) => spooled.get(id)!,
       spoolDiscard: async (id: string) => void (metas.delete(id), spooled.delete(id)),
     }),
@@ -248,6 +267,11 @@ function setup(o: { spools?: boolean; countIn?: boolean } = {}) {
     fault: (f: InputFault) => faultFn?.(f),
     level: (peak: number) => levelFn?.({ peak, rms: peak / 3 }),
     fail: (e: Error | null) => (failWrite = e),
+    /** The desktop's disk is full from here on: the recovery copy has only `ms` of the take. Null: there is room again. */
+    diskFull(ms: number | null) {
+      copyMs = ms ?? Infinity;
+      failWrite = ms === null ? null : new Error(FULL);
+    },
     whileBeginning: (fn: () => Promise<void>) => (onBegin = fn),
     capturing: () => capturing,
     ctx,
@@ -1767,5 +1791,271 @@ describe('a take is moved while the song is loaded again', () => {
     });
     await t.rec.autoAlign(0, 'A');
     expect([t.rec.activeOf(0)?.offsetMs, t.rec.alignUndo]).toEqual([7, null]);
+  });
+});
+
+describe('the desktop app: the disk is full for the recovery copy too', () => {
+  const LOST = `The take was not saved: ${FULL}`;
+  /** A take of 3 s after a bar of count-in, of which the copy got `ms`. */
+  async function record(t: Setup, ms: number | null) {
+    await t.start();
+    t.countIn();
+    t.play(3000);
+    // What the app wrote beside the copy until here stays.
+    if (ms !== null) t.diskFull(ms);
+    await t.rec.finish();
+  }
+  async function unsaved(ms: number) {
+    const t = setup({ spools: true });
+    if (ms === 0) t.diskFull(0);
+    await record(t, ms);
+    waits(t);
+    return t;
+  }
+  /** All of it is in memory, and the message promises no more than that. */
+  function waits(t: Setup) {
+    expect(t.rec.message).toBe(LOST);
+    expect(Math.abs((t.rec.unsaved?.samples.length ?? 0) / 48 - 3000)).toBeLessThan(80);
+    expect([t.takes().length, t.rec.takesOf(0).length]).toEqual([0, 0]);
+  }
+  /** What the recovery copy has, and where it belongs. */
+  const onDisk = (t: Setup) => [t.spooled.size, t.metas.size];
+
+  for (const [when, ms, meta] of [
+    ['from the start', 0, 0],
+    ['in the middle', 3500, 1],
+  ] as const) {
+    test(`full ${when}: all of the take waits under Save again, and the message says so`, async () => {
+      const t = await unsaved(ms);
+      expect(onDisk(t)).toEqual([1, meta]);
+      expect(t.ended).toEqual([false]);
+    });
+
+    test(`full ${when}, and Tracks is opened again: the shorter copy doesn’t become a take of its own`, async () => {
+      const t = await unsaved(ms);
+      expect(await t.rec.recoverSpools()).toBeNull();
+      t.diskFull(null);
+      expect(await t.rec.recoverSpools()).toBeNull();
+      await t.rec.saveUnsaved();
+      await t.rec.recoverSpools();
+      oneTake(t, 3000);
+      expect(t.rec.takesOf(0)).toHaveLength(1);
+      expect(onDisk(t)).toEqual([0, 0]);
+    });
+
+    test(`full ${when}: Save again while it is still full changes nothing, with room it lists the take once and the copy goes`, async () => {
+      const t = await unsaved(ms);
+      await t.rec.saveUnsaved();
+      waits(t);
+      expect(t.said.at(-1)).toBe(LOST);
+      t.diskFull(null);
+      await t.rec.saveUnsaved();
+      const take = oneTake(t, 3000);
+      expect([take.name, t.rec.message, t.rec.unsaved]).toEqual(['Take 1', 'Take 1 saved.', null]);
+      expect(t.rec.takesOf(0).map((x) => x.id)).toEqual([take.id]);
+      expect(onDisk(t)).toEqual([0, 0]);
+      await t.rec.saveUnsaved();
+      expect(t.takes()).toHaveLength(1);
+    });
+  }
+
+  test('discarded: the copy goes too, and nothing comes back', async () => {
+    const t = await unsaved(3500);
+    t.diskFull(null);
+    t.rec.discardUnsaved();
+    await t.rec.recoverSpools();
+    expect([t.takes().length, t.rec.unsaved, ...onDisk(t)]).toEqual([0, null, 0, 0]);
+  });
+
+  test('discarded just as Save again stores it: no list names audio that isn’t there', async () => {
+    const t = await unsaved(0);
+    t.diskFull(null);
+    t.whileWriting(() => Bun.sleep(5));
+    const saved = t.rec.saveUnsaved();
+    await Bun.sleep(7);
+    t.rec.discardUnsaved();
+    await saved;
+    await Bun.sleep(10);
+    oneTake(t, 3000);
+  });
+
+  test('the app is ended all the same: what the copy has comes back', async () => {
+    const t = await unsaved(3500);
+    const u = setup({ spools: true });
+    for (const [k, v] of t.metas) u.metas.set(k, v);
+    for (const [k, v] of t.spooled) u.spooled.set(k, v);
+    expect(await u.rec.recoverSpools()).toContain('Take 1 (recovered)');
+    oneTake(u, 1500);
+  });
+
+  test('another take can’t take its place: Record says what to do first, and records again once it is saved', async () => {
+    const t = await unsaved(0);
+    const { id } = t.rec.unsaved!.take;
+    await t.rec.start();
+    expect([t.rec.status as string, t.capturing(), t.rec.unsaved!.take.id]).toEqual(['idle', false, id]);
+    expect(t.rec.message).toBe('Save, export or discard the take that is not saved yet first.');
+    t.diskFull(null);
+    await t.rec.saveUnsaved();
+    t.app.seekBar(0);
+    await record(t, 0);
+    expect(t.rec.message).toBe(LOST);
+    expect(t.rec.unsaved!.take.id).not.toBe(id);
+    expect(t.takes().map((x) => x.id)).toEqual([id]);
+  });
+
+  test('one take with a whole copy fails, then one without: both are there in the end', async () => {
+    const t = setup({ spools: true });
+    t.fail(new Error(FULL));
+    await record(t, null);
+    expect(t.rec.message).toContain('Its audio is kept on disk');
+    expect(t.rec.unsaved).toBeNull();
+    const [first] = t.spooled.keys();
+    t.app.seekBar(0);
+    await record(t, 0);
+    waits(t);
+    const second = t.rec.unsaved!.take.id;
+    t.diskFull(null);
+    expect(await t.rec.recoverSpools()).toContain('Take 1 (recovered)');
+    await t.rec.saveUnsaved();
+    expect(t.takes().map((x) => x.id)).toEqual([first!, second]);
+    expect(onDisk(t)).toEqual([0, 0]);
+  });
+
+  test('the song is left: the take waits, is saved into its own song from another one, and is there on coming back', async () => {
+    const t = await unsaved(3500);
+    t.app.entries.push({ id: 'other', title: 'Other' });
+    t.app.current = { id: 'other', source: 'imported' };
+    t.rec.songId = 'other';
+    await t.rec.songLoaded();
+    t.diskFull(null);
+    await t.rec.recoverSpools();
+    expect([t.takes().length, t.rec.unsaved!.songTitle]).toEqual([0, 'Song']);
+    await t.rec.saveUnsaved();
+    oneTake(t, 3000);
+    expect([t.takes('other').length, t.rec.takesOf(0).length]).toEqual([0, 0]);
+    expect(t.said.at(-1)).toBe('Take 1 saved in Song.');
+    t.app.current = { id: 'song', source: 'imported' };
+    t.rec.songId = 'song';
+    await t.rec.songLoaded();
+    await t.rec.recoverSpools();
+    expect(t.rec.takesOf(0)).toHaveLength(1);
+  });
+
+  test('the audio is written and the list isn’t: the take is under Save again, no list names it, and its audio stays for a restart', async () => {
+    const t = setup({ spools: true });
+    await t.start();
+    t.countIn();
+    t.play(3000);
+    t.diskFull(3500);
+    t.fail(null);
+    t.whileWriting(async (file) => {
+      if (file === 'takes.json') throw new Error(FULL);
+    });
+    await t.rec.finish();
+    waits(t);
+    const file = `song/${t.rec.unsaved!.take.id}.wav`;
+    const left = () => [t.files.has(file), t.takes().length, t.rec.takesOf(0).length, !!t.rec.unsaved];
+    expect(left()).toEqual([true, 0, 0, true]);
+    await t.rec.saveUnsaved();
+    expect(left()).toEqual([true, 0, 0, true]);
+    // Discarded, its audio goes with it; saved, it is listed once.
+    const u = setup({ spools: true });
+    for (const [k, v] of t.files) u.files.set(k, v);
+    for (const [k, v] of t.metas) u.metas.set(k, v);
+    for (const [k, v] of t.spooled) u.spooled.set(k, v);
+    await u.rec.recoverSpools();
+    oneTake(u, 3000);
+    t.whileWriting(async () => {});
+    t.diskFull(null);
+    await t.rec.saveUnsaved();
+    await t.rec.recoverSpools();
+    oneTake(t, 3000);
+    expect(t.rec.takesOf(0)).toHaveLength(1);
+  });
+
+  test('that one is discarded: its audio goes with it', async () => {
+    const t = setup({ spools: true });
+    await t.start();
+    t.countIn();
+    t.play(3000);
+    t.diskFull(3500);
+    t.fail(null);
+    t.whileWriting(async (file) => {
+      if (file === 'takes.json') throw new Error(FULL);
+    });
+    await t.rec.finish();
+    waits(t);
+    t.rec.discardUnsaved();
+    await Bun.sleep(5);
+    expect([[...t.files.keys()], ...onDisk(t)]).toEqual([[], 0, 0]);
+  });
+
+  test('all of the audio is in the copy, but not where it belongs: the take stays in memory', async () => {
+    const t = setup({ spools: true });
+    await t.start();
+    t.countIn();
+    t.play(3000);
+    t.fail(new Error(FULL));
+    t.backend.spoolMeta = async () => {
+      throw new Error(FULL);
+    };
+    await t.rec.finish();
+    waits(t);
+  });
+
+  test('no take can be made of what was recorded: the copy couldn’t be recovered either, so it stays in memory', async () => {
+    const t = setup({ spools: true });
+    await t.start();
+    t.countIn(500);
+    t.play(1500);
+    t.atEnd((got) => ({ ...got, info: { ...got.info, stamps: null } }));
+    await t.rec.finish();
+    expect(t.rec.message).toStartWith('The take was not saved');
+    expect(t.rec.message).not.toContain('kept on disk');
+    expect(t.rec.unsaved!.samples.length / 48).toBeCloseTo(2000, 0);
+    await t.rec.saveUnsaved();
+    await t.rec.recoverSpools();
+    expect([t.takes().length, ...onDisk(t)]).toEqual([1, 0, 0]);
+  });
+
+  test('the recorder doesn’t hand over the take: the message says what is on disk, if anything is', async () => {
+    for (const copy of [true, false]) {
+      const t = setup({ spools: true });
+      await t.start();
+      t.countIn();
+      t.play(3000);
+      if (!copy) t.diskFull(0);
+      t.atEnd(() => {
+        throw new Error('the input did not respond');
+      });
+      await t.rec.finish();
+      expect(t.rec.message).toBe(
+        `The take was not saved: the input did not respond${copy ? ' What reached the disk of it is kept, and Fretline adds it back as a recovered take when you open Tracks or restart.' : ''}`,
+      );
+      expect(t.rec.unsaved).toBeNull();
+    }
+  });
+
+  test('exported to another folder: the file has all of it, and the take stays until it is saved or discarded', async () => {
+    const t = await unsaved(0);
+    const wrote: [string, string, number][] = [];
+    let picked: string | null = null;
+    Object.assign(t.backend, {
+      pickExportFolder: async () => picked,
+      exportDir: async (title: string, _: string, parent: string) => `${parent}/${title}`,
+      exportWrite: async (dir: string, name: string, bytes: Uint8Array) => {
+        if (dir.startsWith('C:')) throw new Error(FULL);
+        wrote.push([dir, name, decodeWav(bytes).channels[0]!.length]);
+      },
+    });
+    await t.rec.downloadUnsaved();
+    expect(wrote).toEqual([]);
+    picked = 'C:';
+    await t.rec.downloadUnsaved();
+    expect(t.said.at(-1)).toBe(`The take was not exported: ${FULL}`);
+    picked = 'D:';
+    await t.rec.downloadUnsaved();
+    expect([wrote.length, wrote[0]![0], wrote[0]![2]]).toEqual([1, 'D:/Song', t.rec.unsaved!.samples.length]);
+    expect(t.said.at(-1)).toBe('Exported to D:/Song.');
   });
 });

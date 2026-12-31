@@ -54,6 +54,8 @@ export interface RecordingInfo {
   glitches?: number;
   stamps: [number, number][];
   beganAtMs: number;
+  /** All of the samples and stamps are in the spool (desktop). Not when the disk was full, or there is none. */
+  spooled?: boolean;
 }
 
 export interface InputLevel {

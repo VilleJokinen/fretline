@@ -169,3 +169,57 @@ test('little room for a take is warned about before recording', async ({ page })
   await app(page, (a) => a.toggleRecording());
   await expect.poll(() => takes(page), { timeout: 15_000 }).toBe(1);
 });
+
+test('the desktop app with a full disk: the take waits under Save again, and closing the window or updating asks first', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    (window as any).__fretlineTestBeforeClose = (fn: () => Promise<boolean>) => ((window as any).closeWindow = fn);
+  });
+  await importSong(page);
+  // The desktop's recorder writes a copy of the take as it records: there is no room for that either.
+  await app(page, (a) => {
+    Object.defineProperty(a, 'inBrowser', { value: false });
+    const { backend } = a.rec;
+    const end = backend.end.bind(backend);
+    Object.assign(backend, {
+      end: async () => {
+        const got = await end();
+        return { ...got, info: { ...got.info, spooled: false } };
+      },
+      spools: async () => [],
+      spoolRead: async () => new ArrayBuffer(0),
+      spoolDiscard: async () => {},
+      spoolMeta: async () => {
+        throw new Error('No space left on device');
+      },
+    });
+  });
+  const close = () => page.evaluate(() => (window as any).closeWindow() as Promise<boolean>);
+  expect(await close()).toBe(true);
+
+  // Closed while it records: the take is ended, can't be stored, and the window stays.
+  await refuse(page, true);
+  await app(page, (a) => a.toggleRecording());
+  await expect.poll(() => app(page, (a) => a.rec.status)).toBe('recording');
+  await page.waitForTimeout(1500);
+  expect(await close()).toBe(false);
+  await expect.poll(() => app(page, (a) => a.toast)).toBe('Your last take isn’t saved. Close the window again to leave without it.');
+  expect(await app(page, (a) => a.rec.message)).not.toContain('kept on disk');
+  await expect(banner(page)).toContainText('Free some space');
+  await expect(banner(page)).not.toContainText(/browser|download/i);
+  await expect(banner(page).getByRole('button', { name: 'Export WAV' })).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath('banner-desktop-app.png') });
+  expect(await app(page, (a) => a.restartBlocker())).toContain('Your last take isn’t saved yet');
+  // Closed again while it says so: that is the answer. Later it asks again.
+  expect(await close()).toBe(true);
+  await app(page, (a) => a.dismissToast());
+  expect(await close()).toBe(false);
+
+  await refuse(page, false);
+  await banner(page).getByRole('button', { name: 'Save again' }).click();
+  await expect(banner(page)).toBeHidden();
+  expect(await takes(page)).toBe(1);
+  expect(await app(page, (a) => a.restartBlocker())).toBeNull();
+  expect(await close()).toBe(true);
+});

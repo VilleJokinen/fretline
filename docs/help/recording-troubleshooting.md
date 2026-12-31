@@ -116,6 +116,10 @@ Fretline was closed, crashed, or the computer turned off while recording, and th
 
 Saving failed (for example a full disk). Free some space and open the song again or restart Fretline; the take comes back as a recovered take. It waits for as long as the song is in your library. If the song was removed, the take is deleted 14 days after it was recorded.
 
+### "Take not saved"
+
+The take couldn't be stored, and in the desktop app there was no room on the disk for its safety copy either. It is still in Fretline, all of it, until you close the app. Free some space and choose **Save again**. Or choose **Export WAV** (**Download WAV** in the browser) to keep it as a file; in the desktop app you pick the folder, so it can be on another disk. You can open other songs meanwhile, and Record works again once the take is saved or discarded. Closing the window asks first.
+
 ## Still stuck?
 
 **Settings → About and updates → Report a problem.** Describe what you did and what happened, press **Prepare report**, read it, and press **Email support** (or **Copy**, while support by email isn't set up). The *Recording input* part lists your inputs, their formats, the one in use and the last problems the input had. Nothing is sent until you send it.

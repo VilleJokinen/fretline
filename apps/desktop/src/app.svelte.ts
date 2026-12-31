@@ -1266,7 +1266,7 @@ export class App {
           (closing ??= (async () => {
             // A failed or slow write doesn't hold the window open: the edits wait for the next start instead.
             await inTime(beforeClose());
-            return (await this.keepAtClose()) && this.sharedSentAtClose();
+            return (await this.keepAtClose()) && this.nothingLeftAtClose();
           })().finally(() => (closing = null))),
       );
     } else {
@@ -1461,6 +1461,7 @@ export class App {
     if (this.rec && this.rec.status !== 'idle') return 'Stop the recording first, then press Update and restart again.';
     if (this.shared.unsentEdits)
       return 'Your last edits to a shared song haven’t reached the band yet. Update once they are through (check your connection).';
+    if (this.rec?.unsaved) return 'Your last take isn’t saved yet. Save it again, export it or discard it first.';
     return null;
   }
 
@@ -4357,12 +4358,15 @@ export class App {
   }
 
   /**
-   * Edits to a shared song that haven't reached the band live only in this window: closing is refused
-   * with the reason. Closing again while the reason is on screen leaves without them.
+   * Edits to a shared song that haven't reached the band, and a take that couldn't be stored, live only in this window: closing
+   * is refused with the reason, one for both. Closing again while the reason is on screen leaves without them.
    */
-  private sharedSentAtClose(): boolean {
-    const why = 'Your last edits to a shared song haven’t reached the band yet. Close the window again to leave without them.';
-    if (!this.shared.unsentEdits || this.toast === why) return true;
+  private nothingLeftAtClose(): boolean {
+    const edits = this.shared.unsentEdits ? 'Your last edits to a shared song haven’t reached the band yet.' : '';
+    const take = this.rec?.unsaved ? 'Your last take isn’t saved.' : '';
+    if (!edits && !take) return true;
+    const why = `${edits}${edits && take && ' '}${take} Close the window again to leave without ${edits ? 'them' : 'it'}.`;
+    if (this.toast === why) return true;
     this.notify(why);
     return false;
   }
