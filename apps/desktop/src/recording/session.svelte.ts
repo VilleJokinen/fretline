@@ -262,6 +262,8 @@ export class RecordSession {
   /** The open song's takes.json is being read. */
   private reading = false;
   private readonly deleted = new Set<DeletedTake>();
+  /** Every take that was deleted, from before it leaves the list on: what is left of one on disk isn't recovered. */
+  private readonly removed = new Set<string>();
   private run: Run | null = null;
   /** The input's level and faults: heard from the first opening on. A closed input has none. */
   private listening: Promise<(() => void)[]> | null = null;
@@ -1156,6 +1158,7 @@ export class RecordSession {
         return;
       }
       this.remote.delete(t.id);
+      this.removed.add(t.id);
       await this.changeTakes(id, (now) => removeTake(now, key, takeId).file);
       this.audio.delete(t.id);
       this.voices.delete(t.id);
@@ -1166,11 +1169,17 @@ export class RecordSession {
     const { removed } = removeTake(this.takes, key, takeId);
     if (!removed) return;
     let activeAfter: string | null = null;
-    await this.changeTakes(id, (now) => {
-      const { file } = removeTake(now, key, takeId);
-      activeAfter = trackTakes(file, key).active;
-      return file;
-    });
+    this.removed.add(takeId);
+    try {
+      await this.changeTakes(id, (now) => {
+        const { file } = removeTake(now, key, takeId);
+        activeAfter = trackTakes(file, key).active;
+        return file;
+      });
+    } catch (e) {
+      this.removed.delete(takeId);
+      throw e;
+    }
     this.audio.delete(removed.id);
     this.voices.delete(removed.id);
     const gone: DeletedTake = {
@@ -1194,6 +1203,7 @@ export class RecordSession {
   private async restore(gone: DeletedTake): Promise<void> {
     if (!this.deleted.delete(gone)) return;
     const { songId, key, take } = gone;
+    this.removed.delete(take.id);
     try {
       await this.changeTakes(songId, (now) =>
         restoreTake(now, key, take, gone.index, gone.wasActive && trackTakes(now, key).active === gone.activeAfter),
@@ -2152,8 +2162,8 @@ export class RecordSession {
     const found: string[] = [];
     try {
       for (const e of await b.spools()) {
-        // Being recorded, or deleted with its Undo still there.
-        if (e.id === this.run?.takeId || [...this.deleted].some((d) => d.take.id === e.id)) continue;
+        // Being recorded, or deleted: Undo may still want it.
+        if (e.id === this.run?.takeId || this.removed.has(e.id)) continue;
         const meta = parseSpoolMeta(e.meta);
         if (!meta?.mapping) {
           // Stopped before playback ran long enough to place it: there is nothing to put on the song.
@@ -2164,7 +2174,13 @@ export class RecordSession {
           // What counts is the stored list: a take whose list couldn't be written is only in the one in memory.
           const stored = await this.inTurn(meta.songId, () => this.readTakes(meta.songId));
           if (!findTake(stored, meta.takeId)) {
-            const take = (await this.storeListed(meta)) ?? (await this.recoverOne(meta, await b.spoolRead(e.id)));
+            let take = await this.storeListed(meta);
+            if (!take) {
+              const copy = await b.spoolRead(e.id);
+              // Deleted while all this was read.
+              if (this.removed.has(meta.takeId)) continue;
+              take = await this.recoverOne(meta, copy);
+            }
             if (take) {
               const title = this.app.entries.find((x) => x.id === meta.songId)?.title;
               found.push(`${take.name}${title && meta.songId !== this.songId ? ` in “${title}”` : ''}`);

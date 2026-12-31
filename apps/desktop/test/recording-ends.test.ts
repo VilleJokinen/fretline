@@ -1204,6 +1204,40 @@ describe('the desktop app: the disk is full when the list of takes is written', 
     await t.rec.recoverSpools();
     expect([t.takes().length, t.spooled.size, t.files.has(`song/${id}.wav`)]).toEqual([0, 0, false]);
   });
+
+  test('the take is deleted while its copy is being read: it doesn’t come back, and Undo still brings it back', async () => {
+    // At each of the places where the recovery waits: for the list, for the copy, for the list to be written.
+    for (const wait of [0, 1, 3, 5, 8, 12]) {
+      for (const undo of [false, true]) {
+        const t = await unlisted();
+        t.whileWriting(() => Bun.sleep(3));
+        t.whileReading(() => Bun.sleep(3));
+        const { spoolRead } = t.backend;
+        t.backend.spoolRead = async (x) => (await Bun.sleep(3), spoolRead!(x));
+        const toasts: { run: () => void; dismiss: () => void }[] = [];
+        t.app.notify = ((_: string, x: never) => toasts.push(x)) as never;
+        const { id } = t.rec.takesOf(0)[0]!;
+        const recovered = t.rec.recoverSpools();
+        await Bun.sleep(wait);
+        await Promise.all([t.rec.remove(0, id), recovered]);
+        expect([wait, t.takes().length, t.rec.takesOf(0).length, t.files.has(`song/${id}.wav`)]).toEqual([wait, 0, 0, true]);
+        if (undo) toasts[0]!.run();
+        else toasts[0]!.dismiss();
+        await Bun.sleep(20);
+        if (undo) oneTake(t, 3000);
+        else expect([t.takes().length, t.rec.takesOf(0).length, t.files.has(`song/${id}.wav`), t.spooled.size]).toEqual([0, 0, false, 0]);
+      }
+    }
+  });
+
+  test('the take is deleted, and that can’t be stored: it comes back from its copy', async () => {
+    const t = await unlisted();
+    const { id } = t.rec.takesOf(0)[0]!;
+    await t.rec.remove(0, id).catch(() => {});
+    t.whileWriting(async () => {});
+    await t.rec.recoverSpools();
+    expect(oneTake(t, 3000).id).toBe(id);
+  });
 });
 
 describe('the browser asks for the microphone, and is answered late', () => {
