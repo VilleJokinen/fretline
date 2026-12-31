@@ -272,7 +272,8 @@ export class RecordSession {
   private reading = false;
   private readonly deleted = new Set<DeletedTake>();
   private run: Run | null = null;
-  private unlisten: (() => void)[] = [];
+  /** The input's level and faults: heard from the first opening on. A closed input has none. */
+  private listening: Promise<(() => void)[]> | null = null;
   readonly player = new TakePlayer();
   /** The input failed while a take was starting: why. */
   private lostAtStart: string | null = null;
@@ -361,22 +362,14 @@ export class RecordSession {
     if (open) {
       this.arm();
       this.opening = true;
-      try {
-        this.unlisten.push(await this.backend.onLevel((l) => this.onLevel(l)), await this.backend.onError((f) => this.onFault(f)));
-        await this.openInput();
-      } finally {
-        this.opening = false;
-      }
-      // Left while the browser was still asking for the microphone.
-      if (!this.open) {
-        this.input = null;
-        return void (await this.backend.close().catch(() => {}));
-      }
-      void this.recoverSpools().then((m) => m && (this.message = m));
+      await (this.listening ??= Promise.all([this.backend.onLevel((l) => this.onLevel(l)), this.backend.onError((f) => this.onFault(f))]));
+      if (this.open && !this.input) await this.openInput();
+      if (this.open) void this.recoverSpools().then((m) => m && (this.message = m));
     } else {
       this.stopReconnect();
       this.cancelTest();
-      for (const u of this.unlisten.splice(0)) u();
+      this.overtake();
+      this.opening = false;
       this.input = null;
       this.level = { peak: 0, rms: 0 };
       this.smoother.reset();
@@ -393,6 +386,7 @@ export class RecordSession {
   }
 
   private onLevel(l: InputLevel): void {
+    if (!this.input) return;
     this.level = l;
     if (this.run?.anchor.count && this.status === 'recording') this.run.live.levels.push(this.app.clock.now(), l.peak);
     // The take's input clipped (for the mix: any input, which distorts the mix too).
@@ -499,6 +493,8 @@ export class RecordSession {
       // A take that is started now waits for it.
       this.reopening = opening.catch(() => {});
       const ok = await opening;
+      // Something else was asked of the input meanwhile. It has a timer of its own if it fails.
+      if (ok === null) return void (this.reconnecting = !!this.reconnectTimer);
       if (ok && !this.fellBack) {
         this.reconnecting = false;
         if (hadError || wasFallback) this.sayOfInput(`Reconnected to ${this.input?.name ?? 'the input'}.`);
@@ -528,8 +524,27 @@ export class RecordSession {
     }
   }
 
-  /** Open the saved input (found by name if its id changed), else the default. True when an input is open. */
-  async openInput(again = false): Promise<boolean> {
+  /** Goes up with each opening and closing of the input. */
+  private turn = 0;
+  private giveWay = () => {};
+  /** What is asked of the input last counts: an opening that still waits, for the browser's question say, changes nothing any more. */
+  private overtake(): number {
+    this.giveWay();
+    return ++this.turn;
+  }
+
+  /** Open the saved input (found by name if its id changed), else the default. True when it is open, null when it was overtaken. */
+  openInput(again = false): Promise<boolean | null> {
+    const turn = this.overtake();
+    const wanted = () => turn === this.turn;
+    const overtaken = new Promise<null>((done) => (this.giveWay = () => done(null)));
+    const opened = this.openSaved(wanted, again).finally(() => {
+      if (wanted()) this.opening = false;
+    });
+    return Promise.race([opened, overtaken]);
+  }
+
+  private async openSaved(wanted: () => boolean, again: boolean): Promise<boolean | null> {
     const r = this.app.settings.recording;
     this.inputError = null;
     let want = r.device;
@@ -544,9 +559,12 @@ export class RecordSession {
         missing = found.how === 'missing';
       }
     }
+    if (!wanted()) return null;
     if (again && this.status !== 'idle' && this.status !== 'starting') return false;
     try {
-      this.input = await this.backend.open(want, r.channel);
+      const input = await this.backend.open(want, r.channel);
+      if (!wanted()) return null;
+      this.input = input;
       this.fellBack = missing || (!!r.device && this.input.id !== this.app.settings.recording.device);
       if (this.fellBack) {
         this.sayOfInput(
@@ -558,6 +576,7 @@ export class RecordSession {
       void this.refreshDevices();
       return true;
     } catch (e) {
+      if (!wanted()) return null;
       this.input = null;
       this.level = { peak: 0, rms: 0 };
       const { kind, message } = parseRecorderError(e);
@@ -573,11 +592,7 @@ export class RecordSession {
   async retryInput(): Promise<void> {
     if (this.opening || this.status !== 'idle') return;
     this.opening = true;
-    try {
-      await this.openInput();
-    } finally {
-      this.opening = false;
-    }
+    await this.openInput();
   }
 
   /** The saved input came back under a new id (another USB port): keep using it, and its offset. */
@@ -2338,7 +2353,7 @@ export class RecordSession {
   }
 
   destroy(): void {
-    for (const u of this.unlisten.splice(0)) u();
+    void this.listening?.then((all) => all.forEach((unlisten) => unlisten()));
     this.player.destroy();
   }
 }

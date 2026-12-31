@@ -82,7 +82,10 @@ export interface RecorderBackend {
   /** What this platform can do; absent means everything (the desktop app). */
   caps?: { flac: boolean; folderPicker: boolean; reveal: boolean };
   inputs(): Promise<InputDevice[]>;
-  /** Open an input; `channel` is 'mix' or an input number from 1. */
+  /**
+   * Open an input; `channel` is 'mix' or an input number from 1. In the browser one that is answered after a later open or
+   * close fails and leaves nothing on. The desktop's commands do what comes last, so they are given one after the other.
+   */
   open(device: string | null, channel: InputChannel): Promise<OpenedInput>;
   close(): Promise<void>;
   clockNow(): Promise<number>;

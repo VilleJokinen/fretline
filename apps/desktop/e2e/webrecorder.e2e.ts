@@ -68,3 +68,43 @@ test('records a take from the browser microphone and the tuner reads the pitch',
     .toBeGreaterThan(0);
   expect(errors).toEqual([]);
 });
+
+test('the microphone is off when Tracks is left, however late the browser gets its answers', async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = window as any;
+    w.asked = [];
+    w.streams = [];
+    navigator.mediaDevices.getUserMedia = async () => {
+      await new Promise<void>((done) => w.asked.push(done));
+      const stream = new AudioContext().createMediaStreamDestination().stream;
+      w.streams.push(stream);
+      return stream;
+    };
+  });
+  await songs.start(page);
+  const run = <T>(js: string) => page.evaluate(js) as Promise<T>;
+  const asked = (n: number) => expect.poll(() => run('asked.length')).toBe(n);
+  const live = () => run<number>('streams.filter((s) => s.getTracks().some((t) => t.readyState === "live")).length');
+  // Asked, left, and back: it asks once more. The first answer comes last.
+  await run('void fretline.rec.setOpen(true)');
+  await asked(1);
+  await run('void fretline.rec.setOpen(false)');
+  await run('void fretline.rec.setOpen(true)');
+  await asked(2);
+  await run('asked[1]()');
+  await expect.poll(() => run('!!fretline.rec.input')).toBe(true);
+  await run('asked[0]()');
+  await expect.poll(() => run('streams.length')).toBe(2);
+  await expect.poll(live).toBe(1);
+  expect(await run('[!!fretline.rec.input, fretline.rec.inputError]')).toEqual([true, null]);
+  await run('fretline.rec.setOpen(false)');
+  await expect.poll(live).toBe(0);
+  // Left for good before the answer.
+  await run('void fretline.rec.setOpen(true)');
+  await asked(3);
+  await run('void fretline.rec.setOpen(false)');
+  await run('asked[2]()');
+  await expect.poll(() => run('streams.length')).toBe(3);
+  await expect.poll(live).toBe(0);
+  expect(await run('fretline.rec.input')).toBeNull();
+});

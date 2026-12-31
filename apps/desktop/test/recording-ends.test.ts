@@ -158,7 +158,7 @@ function setup(o: { spools?: boolean; countIn?: boolean } = {}) {
       opened.push(performance.now());
       return { id: 'in', name: 'Zoom', sampleRate: RATE, channels: 2 };
     },
-    close: async () => {},
+    close: async () => void (capturing = false),
     clockNow: async () => performance.now(),
     begin: async (id?: string) => {
       capturing = true;
@@ -1072,5 +1072,58 @@ describe('the desktop app: the disk is full when the list of takes is written', 
     await Bun.sleep(5);
     await t.rec.recoverSpools();
     expect([t.takes().length, t.spooled.size, t.files.has(`song/${id}.wav`)]).toEqual([0, 0, false]);
+  });
+});
+
+describe('the browser asks for the microphone, and is answered late', () => {
+  /** An input like the browser's: a question for each opening, and one that was closed or opened again since leaves nothing on. */
+  function asking() {
+    const t = setup();
+    Object.assign(t.app, { inBrowser: true });
+    const { open, close } = t.backend;
+    const x = {
+      ...t,
+      on: false,
+      asks: true,
+      /** The questions that wait, oldest first. */
+      questions: [] as (() => void)[],
+      async answer(i = 0) {
+        x.questions.splice(i, 1)[0]!();
+        await Bun.sleep(5);
+      },
+    };
+    let turn = 0;
+    t.backend.open = async () => {
+      await t.backend.close();
+      const mine = turn;
+      if (x.asks) await new Promise<void>((done) => x.questions.push(done));
+      if (mine !== turn) throw new Error('the input was closed meanwhile');
+      x.on = true;
+      return open();
+    };
+    t.backend.close = async () => {
+      turn++;
+      x.on = false;
+      return close();
+    };
+    return x;
+  }
+
+  test('in the middle of a take that is recorded behind another page: the take goes on', async () => {
+    const t = asking();
+    void t.rec.setOpen(true);
+    await Bun.sleep(5);
+    await t.rec.setOpen(false);
+    t.asks = false;
+    await t.start();
+    await t.rec.setOpen(false);
+    t.countIn();
+    await t.answer();
+    expect([t.rec.input?.name, t.rec.inputError, t.capturing(), t.on]).toEqual(['Zoom', null, true, true]);
+    t.play(2000);
+    await t.rec.finish();
+    oneTake(t, 2000);
+    // Left meanwhile, so it closes after the take.
+    expect([t.rec.input, t.on]).toEqual([null, false]);
   });
 });

@@ -4005,6 +4005,8 @@ export class App {
     if (!this.requirePro('recording')) return;
     if (this.editing) this.setMode('play');
     await rec.setOpen(true);
+    // Tracks was left, or Edit opened, before there was an input.
+    if (!rec.open) return;
     await rec.start();
     if (rec.status === 'idle' && rec.message) this.notify(rec.message);
     if (this.mode !== 'tracks') await rec.setOpen(false);
