@@ -8,8 +8,8 @@
 
   let { app }: { app: App } = $props();
 
-  /** The narrowest block, with the 3 px after it. */
-  const LEAST = 68;
+  /** The narrowest block, with the 3 px after it: 68, and more when the text is larger. */
+  let least = $state(0);
   const REST = 3000;
   /** The width that shows. */
   let room = $state(0);
@@ -19,10 +19,10 @@
     label: 'Sections: tap one to pick it for the loop',
     /** As the song's time has them, but none too narrow. */
     lay: (spans: { start: number; end: number }[]) => {
-      if (!room) return null;
+      if (!room || !least) return null;
       let left = 0;
       const blocks = spans.map(({ start, end }) => {
-        const width = Math.max(LEAST, (end - start) * room);
+        const width = Math.max(least, (end - start) * room);
         left += width;
         return { start, end, left: left - width, width };
       });
@@ -77,6 +77,7 @@
   ontouchend={letGo}
   ontouchcancel={letGo}
 >
+  <i class="least" bind:clientWidth={least} aria-hidden="true"></i>
   <!-- The scrolled box has room around the map, for the frame and the playhead; this one is what fits in it. -->
   <div bind:clientWidth={room}><SectionBar {app} {swipe} /></div>
 </div>
@@ -84,6 +85,7 @@
 <style>
   /* It never moves the page or the browser's history. */
   .map-row {
+    position: relative;
     overflow: auto hidden;
     overscroll-behavior: contain;
     scrollbar-width: none;
@@ -91,6 +93,12 @@
     /* Room for a bandmate's initial above it. */
     margin-top: -6px;
     padding: 6px var(--map-edge, 10px) 0;
+  }
+  .least {
+    position: absolute;
+    width: 5.44em;
+    font-size: 12.5px;
+    visibility: hidden;
   }
   .map-row.still {
     touch-action: none;

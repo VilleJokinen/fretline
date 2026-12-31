@@ -15,20 +15,23 @@
 
 <style>
   header {
+    justify-content: flex-end;
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     min-height: 52px;
     margin: 0 -6px 6px 2px;
   }
   h1 {
-    flex: 1;
+    /* What it offers goes under it when the text is much larger. */
+    flex: 1 1 3.9em;
     min-width: 0;
     margin: 0;
     font-size: 26px;
     font-weight: 700;
     letter-spacing: -0.015em;
     line-height: 1.2;
-    overflow-wrap: anywhere;
+    overflow-wrap: break-word;
   }
   header > :global(.part) {
     min-width: 44px;

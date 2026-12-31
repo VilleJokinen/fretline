@@ -270,6 +270,11 @@
       display: none;
     }
   }
+  @container (max-width: 7.2em) {
+    .swipe .top small {
+      display: none;
+    }
+  }
   @container (max-width: 64px) {
     .top,
     .clean {
@@ -310,7 +315,8 @@
   }
   /* A phone's: 44 high for a finger, drawn 30 high. */
   .sections.swipe {
-    height: 44px;
+    height: max(44px, 2em + 8px);
+    font-size: 12.5px;
     touch-action: inherit;
   }
   .swipe .span {
@@ -319,7 +325,7 @@
     border-radius: 7px / 14px;
     background-clip: content-box;
     font-size: 12.5px;
-    line-height: 16px;
+    line-height: 1.28;
   }
   .swipe .span:focus-visible {
     outline-offset: -10px;

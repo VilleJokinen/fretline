@@ -90,6 +90,80 @@ test('the last song opens with a tap on its name, and a song of the list with a 
   await expect.poll(place).toBe('song Low Ceiling');
 });
 
+test.describe('text twice as large', () => {
+  /** Text alone, as a browser that enlarges it does: every size that is set, doubled. The tab has its own zoom. */
+  const enlarge = (page: Page) =>
+    page.evaluate(() => {
+      const all = [...document.querySelectorAll<HTMLElement>('body *')]
+        // Once each: what is still there from the page before has it already, and what is inside it inherits it.
+        .filter((e) => (e.style.fontSize = e.style.lineHeight = '') === '' && !e.closest('.host, .layer, svg'))
+        .map((e) => ({ e, size: parseFloat(getComputedStyle(e).fontSize), line: getComputedStyle(e).lineHeight }));
+      for (const { e, size, line } of all) {
+        e.style.setProperty('font-size', `${size * 2}px`, 'important');
+        if (line.endsWith('px')) e.style.setProperty('line-height', `${parseFloat(line) * 2}px`, 'important');
+      }
+    });
+  /** Texts that are cut off, and what is wider than its place. The map and the strip of Settings' sections scroll. */
+  const cut = (page: Page, root: string) =>
+    page.locator(root).evaluate((scope) => {
+      const out: string[] = [];
+      if (document.documentElement.scrollWidth > innerWidth) out.push('the page is wider than the screen');
+      for (const e of [scope, ...scope.querySelectorAll<HTMLElement>('*')]) {
+        if (e.closest('.host, .layer, svg, .sr-only, [aria-hidden="true"], nav') || !e.checkVisibility({ visibilityProperty: true }))
+          continue;
+        const text = [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent!.trim());
+        const { overflowX, overflowY } = getComputedStyle(e);
+        const wide = overflowX !== 'visible' && !e.matches('.map-row, input') && e.scrollWidth > e.clientWidth + 1;
+        const high = text && /hidden|clip/.test(overflowY) && e.scrollHeight > e.clientHeight + 4;
+        if (wide || high) out.push(`${e.className} “${e.textContent!.trim().slice(0, 30)}”`);
+      }
+      return out;
+    });
+
+  for (const [width, height] of [
+    [375, 812],
+    [812, 375],
+  ] as const)
+    test(`the player says everything at ${width}×${height}`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await fakeBand(page);
+      await page.goto('/');
+      await page.waitForFunction(() => (window as any).fretline?.score && (window as any).fretline.soundFontReady);
+      await app(page, 'a.showSong(); a.toast = null; a.updateSettings((s) => (s.display.practiceHint = false));');
+      const dock = page.locator('.transport');
+      await expect(dock.locator('.sections button').first()).toBeVisible();
+      await enlarge(page);
+      await page.waitForTimeout(200);
+      for (const at of ['.topbar', '.transport']) expect(await cut(page, at), at).toEqual([]);
+      for (const name of [/^Play$/, /^Loop/, /^Speed,/, /^Back to the start$/])
+        await expect(dock.getByRole('button', { name })).toBeInViewport({ ratio: 0.99 });
+      await expect(dock.getByRole('group', { name: 'Position' })).toBeInViewport({ ratio: 0.99 });
+      // The tab is still there.
+      expect((await page.locator('#score').boundingBox())!.height).toBeGreaterThan(100);
+    });
+
+  test('the pages say everything at 320×568, and nothing scrolls sideways', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await fakeBand(page);
+    await page.goto('/');
+    await expect(page.getByRole('region', { name: 'Mika’s band' })).toBeVisible();
+    for (const name of ['Home', 'Songs', 'Bands', 'Settings']) {
+      await tab(page, name).tap();
+      await expect(tab(page, name)).toHaveAttribute('aria-current', 'page');
+      await page.waitForTimeout(150);
+      await enlarge(page);
+      await page.waitForTimeout(100);
+      // A row of all songs is one line for each: a long name ends in dots there.
+      const found = await cut(page, '#page');
+      expect(
+        found.filter((x) => !/^(title|meta|line) /.test(x)),
+        name,
+      ).toEqual([]);
+      for (const other of ['Home', 'Songs', 'Bands', 'Settings']) await expect(tab(page, other)).toBeInViewport({ ratio: 1 });
+    }
+  });
+});
+
 test.describe('an invite link', () => {
   const SERVER = 'http://127.0.0.1:9';
   const link = (names = '&n=Mika&t=Harbour+Lights') =>

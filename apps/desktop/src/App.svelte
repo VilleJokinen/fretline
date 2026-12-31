@@ -514,7 +514,7 @@
   }
   .app.behind.phone > .toasts {
     inset: 0 0 auto;
-    padding: 10px 12px 0;
+    padding: calc(10px + env(safe-area-inset-top)) 12px 0;
   }
   .at-toast {
     max-width: 100%;

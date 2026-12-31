@@ -175,8 +175,10 @@
     padding: 12px;
     background: var(--key);
   }
+  /* On a second line what has no room beside the rest, when the text is much larger. */
   .r {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 8px;
   }
@@ -186,17 +188,18 @@
     margin-top: 11px;
   }
   .r > :global(.slider) {
-    flex: 1;
+    flex: 1 1 8em;
     gap: 8px;
   }
   .r :global(.slider .number) {
-    width: 34px;
-    min-width: 34px;
+    width: 2.62em;
+    min-width: 2.62em;
     font-size: 13px;
     text-align: right;
   }
   .r > :global(.field) {
-    flex: 1;
+    flex: 1 1 8em;
+    min-width: 0;
   }
   .r :global(select) {
     height: 34px;
@@ -204,7 +207,7 @@
   }
   .name {
     display: flex;
-    flex: 1;
+    flex: 1 1 6em;
     align-items: center;
     gap: 9px;
     min-width: 0;
@@ -280,7 +283,7 @@
   }
   .lb {
     flex: none;
-    width: 52px;
+    width: 4em;
     color: var(--dim);
     font-size: 13px;
   }
@@ -296,7 +299,7 @@
     border-top: 1px solid var(--line);
   }
   .song .lb {
-    width: 92px;
+    width: 7.1em;
   }
   .song > :global(.default) {
     display: flex;

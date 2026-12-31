@@ -76,7 +76,7 @@
       display: none;
     }
   }
-  /* All of the song's name is the button, for a finger. The name lies on top of it and lets the press through. */
+  /* On a phone, behind the song's name (phone/PlayerTop): its words are at the bottom. */
   .under {
     align-items: flex-end;
     gap: 5px;
@@ -84,7 +84,8 @@
     min-width: 100%;
     height: auto;
     margin: 0;
-    padding: 2.1em 8px 5px;
+    min-height: 0;
+    padding: 0 8px 5px;
     background: none;
     color: var(--dim);
     font-size: 12.5px;

@@ -10,13 +10,13 @@
 <style>
   .tag {
     display: inline-block;
-    height: 18px;
+    height: 1.44em;
     padding: 0 6px;
     border-radius: 4px;
     color: var(--on-paint);
     font-size: 12.5px;
     font-weight: 700;
-    line-height: 18px;
+    line-height: 1.44;
     white-space: nowrap;
   }
 </style>

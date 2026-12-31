@@ -289,6 +289,26 @@
     .songs:not(.tall) :global(.form) {
       display: none;
     }
+    /* Played under the shape: a third line. */
+    .tall > * {
+      --columns: 44px minmax(0, 1fr);
+    }
+    .tall .lines small {
+      display: block;
+    }
+    .tall :global(:is(.song, .played)) {
+      grid-area: 1 / 2;
+    }
+    .tall :global(.open) {
+      justify-content: flex-start;
+      padding-top: 6px;
+    }
+    .tall :global(.row .played) {
+      align-self: end;
+      padding-bottom: 5px;
+      text-align: left;
+      pointer-events: none;
+    }
   }
   @media (pointer: coarse) {
     .head button {

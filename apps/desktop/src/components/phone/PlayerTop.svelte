@@ -43,15 +43,21 @@
     height: 44px;
     padding: 0;
   }
+  /* All of it is the part's button, whose words are the second line. The song's name lies on top and lets the press through. */
   .name {
-    position: relative;
+    display: grid;
     flex: 1;
+    grid-template-rows: auto calc(1.36em + 5px);
     min-width: 0;
+    font-size: 12.5px;
+    container-type: inline-size;
+  }
+  .name > :global(.part) {
+    grid-area: 1 / 1 / 3 / 2;
   }
   h1 {
-    position: absolute;
-    inset: 0 0 auto;
     z-index: 1;
+    grid-area: 1 / 1;
     margin: 0;
     padding: 4px 8px 0;
     overflow: hidden;
@@ -65,7 +71,18 @@
   }
   /* No part yet, while the song is on its way: in the middle. */
   h1:only-child {
-    position: static;
+    grid-row: 1 / 3;
+    align-self: center;
+  }
+  /* Much larger text: two lines of the name instead of half of it. */
+  @container (max-width: 13em) {
+    h1 {
+      display: -webkit-box;
+      white-space: normal;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+      line-clamp: 2;
+    }
   }
   /* Two are enough here. How many notes there are is in More. */
   .topbar > :global(.band-button) {
@@ -86,7 +103,6 @@
       align-items: center;
     }
     h1 {
-      position: static;
       flex: 0 1 auto;
       padding-top: 0;
     }

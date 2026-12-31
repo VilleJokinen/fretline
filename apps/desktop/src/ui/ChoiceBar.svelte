@@ -35,6 +35,8 @@
 <style>
   .bar {
     display: inline-flex;
+    flex-wrap: wrap;
+    max-width: 100%;
   }
   button {
     height: 30px;

@@ -40,11 +40,11 @@
     display: flex;
     margin: 0 0 8px;
     font-size: 17px;
-    line-height: 32px;
+    line-height: 1.88;
   }
   h2 button {
     max-width: calc(100% + 16px);
-    height: 32px;
+    height: auto;
     margin: 0 -8px;
     padding: 0 7px;
     overflow: hidden;

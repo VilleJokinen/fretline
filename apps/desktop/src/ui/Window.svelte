@@ -120,10 +120,13 @@
 </dialog>
 
 <style>
+  /* In the middle of what a phone's notch and home bar leave free. */
   .window {
-    width: min(var(--width), calc(100vw - 24px));
+    --beside: calc(env(safe-area-inset-left) + env(safe-area-inset-right));
+    inset: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    width: min(var(--width), calc(100vw - 24px - var(--beside)));
     max-width: none;
-    max-height: calc(100dvh - 24px);
+    max-height: calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
     padding: 0;
     border: 0;
     border-radius: 18px;
@@ -140,6 +143,7 @@
     background: var(--scrim);
   }
   .sheet {
+    inset: 0;
     width: min(var(--width), 100vw);
     max-height: 85vh;
     max-height: 85dvh;
@@ -160,13 +164,15 @@
   header {
     display: flex;
     flex: none;
+    flex-wrap: wrap;
+    justify-content: flex-end;
     align-items: center;
     gap: 8px;
     min-height: 54px;
     padding: 12px 12px 4px 22px;
   }
   .heading {
-    flex: 1;
+    flex: 1 1 8em;
     min-width: 0;
   }
   h2 {
@@ -206,8 +212,22 @@
   footer :global(button) {
     height: auto;
     min-height: 36px;
+  }
+  footer :global(button),
+  .body :global(button.part) {
     max-width: 100%;
     white-space: normal;
+  }
+  .body :global(button.part:has(> .words)) {
+    --least: 36px;
+    height: auto;
+    min-height: var(--least);
+  }
+  .body :global(button.part.small) {
+    --least: 30px;
+  }
+  .body :global(button.part.large) {
+    --least: 40px;
   }
   .body:focus-visible {
     outline-offset: -3px;
@@ -227,6 +247,7 @@
     overflow-x: hidden;
   }
   .full {
+    inset: 0;
     width: 100vw;
     height: 100vh;
     height: 100dvh;
@@ -270,6 +291,7 @@
     font-size: 15px;
   }
   @media (pointer: coarse) {
+    .body :global(button.part:has(> .words)),
     footer :global(button) {
       min-height: 44px;
     }

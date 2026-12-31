@@ -36,6 +36,7 @@
 </script>
 
 <footer class="transport" aria-label="Transport">
+  <div class="dock">
   <div class="map"><MapRow {app} /></div>
   <div class="chips">
     <LoopChip {app} {asking} waits={recording} />
@@ -46,18 +47,22 @@
     {#if asking}<Answers {app} />{/if}
     {#if recording && app.rec}<div class="stop"><RecordButton {app} rec={app.rec} running /></div>{/if}
   </div>
+  </div>
   <!-- The question once, for who can't see it. -->
   <span class="sr-only" aria-live="polite">{waiting ? `How was pass ${app.passCount}? Again or good?` : ''}</span>
 </footer>
 
 <style>
   .transport {
+    container-type: inline-size;
+  }
+  .dock {
     padding: 7px 0 calc(14px + env(safe-area-inset-bottom));
   }
   /* Its place while the song is on its way. */
   .map {
     min-width: 0;
-    height: 44px;
+    min-height: 44px;
   }
   .chips {
     display: grid;
@@ -163,7 +168,7 @@
   }
   /* Lying down: one row, 56 high. */
   @media (max-height: 500px) and (min-width: 480px) {
-    .transport {
+    .dock {
       display: flex;
       align-items: center;
       gap: 8px;
@@ -224,6 +229,38 @@
     }
     .chips :global(.speed button) {
       height: 44px;
+    }
+  }
+  /* Much larger text: the loop over the speed, and their words and the bar on as many lines as they need. */
+  @container (max-width: 18em) {
+    .chips {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .row :global(.readout) {
+      margin: 0 4px 0 0;
+      white-space: normal;
+    }
+    .chips :global(.words > span) {
+      white-space: normal;
+    }
+  }
+  /* The same lying down: the map on a row of its own. */
+  @media (max-height: 500px) and (min-width: 480px) {
+    @container (max-width: 34em) {
+      .dock {
+        flex-wrap: wrap;
+      }
+      .map {
+        flex-basis: 100%;
+        order: -2;
+      }
+      .chips {
+        flex: 1;
+      }
+      .chips :global(:is(.chip, .speed)) {
+        flex: 1 1 auto;
+        width: auto;
+      }
     }
   }
   /* The map keeps the room: the icon says loop, its colour which. */

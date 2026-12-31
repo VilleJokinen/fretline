@@ -279,17 +279,29 @@
     font-size: 14px;
   }
   .sections {
+    container-type: inline-size;
     list-style: none;
   }
   .row {
     display: grid;
-    grid-template-columns: 82px 1fr 62px;
+    grid-template-columns: 82px 1fr 4.8em;
     gap: 10px;
     align-items: center;
     width: calc(100% + 16px);
     height: 38px;
     margin: 0 -8px;
     padding: 0 7px;
+  }
+  /* Much larger text: the bar goes under the name and its number. */
+  @container (max-width: 16em) {
+    .row {
+      grid-template-columns: minmax(0, 1fr) auto;
+      height: auto;
+      padding-block: 6px;
+    }
+    .row .bar {
+      grid-area: 2 / 1 / 3 / 3;
+    }
   }
   .name {
     display: flex;
@@ -342,7 +354,7 @@
   }
   .totals {
     display: grid;
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 5.6em), 1fr));
     gap: 8px;
     margin-top: 18px;
   }

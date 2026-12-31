@@ -165,7 +165,7 @@
       >
         <Icon size={18} />
         {#if r.kind === 'section'}<span class="label">Loop <Tag color={r.color}>{r.label}</Tag></span>
-        {:else}<span class="label">{r.label}{#if r.kind === 'song' && r.hint}<span class="artist">{r.hint}</span>{/if}</span>{/if}
+        {:else}<span class="label">{r.label}{#if r.kind === 'song' && r.hint}{' '}<span class="artist">{r.hint}</span>{/if}</span>{/if}
         {#if summary}<span class="map" aria-hidden="true"><MiniMap parts={shapeOf(summary)} /></span>
         {:else if r.kind !== 'song' && r.hint}<span class="hint">{r.hint.replace(/\+(?=.)/g, ' ')}</span>
         {:else if i === active}<span class="hint" aria-hidden="true">Enter</span>{/if}
@@ -258,8 +258,20 @@
     margin-left: 7px;
   }
   .artist {
-    margin-left: 11px;
+    margin-left: 7px;
     color: var(--dim);
+  }
+  /* A name in full before a list in even rows. */
+  @media (max-width: 599px) {
+    li {
+      height: auto;
+      min-height: 46px;
+      padding-block: 6px;
+    }
+    .label {
+      white-space: normal;
+      overflow-wrap: break-word;
+    }
   }
   .map {
     width: 190px;

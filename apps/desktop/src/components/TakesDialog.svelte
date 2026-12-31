@@ -156,7 +156,7 @@
     min-width: 44px;
   }
   .buttons :global(button) {
-    flex: 1;
+    flex: 1 1 auto;
   }
   .buttons :global(.ask) {
     flex: 1 1 100%;
