@@ -27,10 +27,11 @@ const shortcuts = (page: Page) => page.evaluate(() => ((window as any).fretline.
 test('Back goes from the song to the page, from All songs to Home, one step at a time, then leaves as before', async ({ page }) => {
   await start(page);
   const name = (n: string) => page.getByRole('heading', { level: 1, name: n });
-  await page.getByRole('button', { name: 'Menu', exact: true }).tap();
+  await page.getByRole('button', { name: 'Add', exact: true }).tap();
+  await expect(page.getByRole('menu')).toBeVisible();
   await expect.poll(() => layer(page)).toBe(1);
   await page.goBack();
-  await expect(dialog(page)).toHaveCount(0);
+  await expect(page.getByRole('menu')).toHaveCount(0);
   await expect.poll(() => layer(page)).toBe(0);
   await songs.show(page);
   await expect.poll(() => layer(page)).toBe(1);

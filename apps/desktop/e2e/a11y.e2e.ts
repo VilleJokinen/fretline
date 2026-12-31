@@ -194,10 +194,11 @@ for (const theme of ['dark', 'light'] as const) {
     await page.getByRole('button', { name: 'Songs', exact: true }).click();
     await expect(page.getByRole('heading', { level: 1, name: 'Home' })).toBeVisible();
     await check('Home');
-    await page.getByRole('button', { name: 'Menu', exact: true }).click();
-    await expect(page.getByRole('dialog')).toBeVisible();
-    await check('Navigation');
-    await page.keyboard.press('Escape');
+    for (const name of ['Bands', 'Settings']) {
+      await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name }).click();
+      await expect(page.getByRole('heading', { level: 1, name })).toBeVisible();
+      await check(name);
+    }
     await songs.show(page);
     await check('All songs');
     await songs.toSong(page);

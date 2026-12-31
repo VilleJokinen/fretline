@@ -135,20 +135,18 @@ for (const size of SIZES) {
         await expect(page.locator('.transport').getByRole('button', { name })).toBeInViewport({ ratio: 1 });
       expect(await problems(page, size.touch)).toEqual([]);
 
-      // The pages, and on a phone the sheet with the navigation.
+      // The pages.
       await page.getByRole('button', { name: 'Songs', exact: true }).click();
       await expect(page.getByRole('heading', { level: 1, name: 'Home' })).toBeVisible();
       expect(await problems(page, size.touch, '.pages')).toEqual([]);
       await songs.show(page);
       expect(await problems(page, size.touch, '.pages')).toEqual([]);
-      if (phone) {
-        await page.getByRole('button', { name: 'Menu', exact: true }).click();
-        await expect(page.getByRole('dialog')).toBeVisible();
-        // It rises: what is measured is where it ends.
-        await page.locator('dialog[open]').evaluate((e) => Promise.all(e.getAnimations().map((a) => a.finished)).then(() => {}));
-        expect(await problems(page, size.touch, 'dialog[open]')).toEqual([]);
-        await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
-      }
+      if (phone)
+        for (const name of ['Bands', 'Settings', 'Home']) {
+          await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name }).click();
+          await expect(page.getByRole('heading', { level: 1, name })).toBeVisible();
+          expect(await problems(page, size.touch, '.pages'), name).toEqual([]);
+        }
       await songs.toSong(page);
 
       await page.evaluate(() => (window as any).fretline.run('stats'));

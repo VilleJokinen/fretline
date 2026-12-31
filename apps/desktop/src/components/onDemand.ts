@@ -8,7 +8,6 @@ const panels = () => import('./panels.ts');
 const views = () => import('./views.ts');
 
 export const newSongDialog = () => windows().then((m) => ({ default: m.NewSongDialog }));
-export const navSheet = () => windows().then((m) => ({ default: m.NavSheet }));
 export const stopRecording = () => windows().then((m) => ({ default: m.StopRecording }));
 export const proWindow = () => windows().then((m) => ({ default: m.ProWindow }));
 export const waitWindow = () => windows().then((m) => ({ default: m.WaitWindow }));
@@ -30,6 +29,7 @@ export const bandPage = () => panels().then((m) => ({ default: m.BandPage }));
 
 /** What a phone has of its own (phone/): only a phone fetches it. */
 const phone = () => import('./phone/phone.ts');
+export const phonePages = () => phone().then((m) => ({ default: m.Pages }));
 export const playerTop = () => phone().then((m) => ({ default: m.PlayerTop }));
 export const playerDock = () => phone().then((m) => ({ default: m.PlayerDock }));
 

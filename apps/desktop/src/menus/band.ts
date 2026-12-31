@@ -1,7 +1,7 @@
 import type { SongEntry } from '../library/library.ts';
 import type { MenuItem } from './menu.ts';
 
-/** Start or join a band, in the navigation: a menu, and on a phone two lines of the sheet. `song`: the one a new band would start with. */
+/** Start or join a band: a menu, and on a phone the buttons under its bands. `song`: the one a new band would start with. */
 export function bandMenu(h: { makeShared: (e: SongEntry) => void; join: () => void }, song: SongEntry | undefined): MenuItem[] {
   return [
     {

@@ -208,8 +208,8 @@ export interface ShareTrack {
   takes: { take: Take; bytes: number }[];
 }
 
-/** Where the user is (docs/07#places): on a page, or in the open song. */
-export type Page = 'home' | 'songs' | 'band' | 'settings';
+/** Where the user is (docs/07#places): on a page, or in the open song. `bands`, the list of them, is a phone's. */
+export type Page = 'home' | 'songs' | 'bands' | 'band' | 'settings';
 export type Place = Page | 'song';
 
 /** Which songs All songs lists: every song, the user's own, the demos, or a band's (its room). */
@@ -457,6 +457,8 @@ export class App {
   settingsWindow = $state(false);
   /** The page Settings was opened from: Back goes there, and so does what leaves the song that was opened from Settings. */
   private beforeSettings: Page = 'home';
+  /** The same for a band's page. */
+  private beforeBand: Page = 'home';
   helpOpen = $state(false);
   paletteOpen = $state(false);
   /** Typed after Ctrl+K while the command palette was still loading: it starts with it. */
@@ -730,10 +732,16 @@ export class App {
     }
     this.toPlay = null;
     if (page === 'settings' && this.page !== 'settings') this.beforeSettings = this.page;
+    if (page === 'band' && (this.page === 'home' || this.page === 'bands')) this.beforeBand = this.page;
     this.settingsWindow = false;
     // The band may have been left meanwhile.
-    this.page = page === 'band' && !this.shared.rooms.some((b) => b.room === this.bandRoom) ? 'home' : page;
+    this.page = page === 'band' && !this.shared.rooms.some((b) => b.room === this.bandRoom) ? this.beforeBand : page;
     this.place = this.page;
+  }
+
+  /** Where the page's way back leads. */
+  get pageBefore(): Page {
+    return this.page === 'settings' ? this.beforeSettings : this.page === 'band' ? this.beforeBand : 'home';
   }
 
   /** Open a side panel, in place of the one that is open. */

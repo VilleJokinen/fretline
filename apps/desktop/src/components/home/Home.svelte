@@ -3,11 +3,11 @@
   import type { App } from '../../app.svelte.ts';
   import { menuButton } from '../../menus/contextMenu.svelte.ts';
   import type { MenuBuild } from '../../menus/menu.ts';
-  import Button from '../../ui/Button.svelte';
   import SlidersHorizontal from '../../ui/icons/SlidersHorizontal.svelte';
   import BandNews from './BandNews.svelte';
   import FirstRun from './FirstRun.svelte';
   import Hero from './Hero.svelte';
+  import NoSongs from './NoSongs.svelte';
   import SongList from './SongList.svelte';
   import Week from './Week.svelte';
 
@@ -48,13 +48,7 @@
       </div>
       <SongList {app} entries={songs} label="Songs, {on.label}" />
       {#if !songs.length}
-        <div class="empty">
-          <p>Your other songs go here. Bring your own tabs: Guitar Pro, MusicXML or alphaTex.</p>
-          <Button onclick={() => app.pickFile()}>Import a file</Button>
-          {#if !app.settings.library.showExamples}
-            <Button kind="plain" onclick={() => app.updateSettings((s) => (s.library.showExamples = true))}>Show the demo songs</Button>
-          {/if}
-        </div>
+        <NoSongs {app} says="Your other songs go here." />
       {/if}
     </section>
     <aside>
@@ -103,17 +97,6 @@
   }
   .filters .on {
     font-weight: 600;
-  }
-  .empty {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 10px;
-    padding: 8px 0;
-  }
-  .empty p {
-    flex-basis: 100%;
-    margin: 0;
-    color: var(--dim);
   }
   aside {
     display: grid;

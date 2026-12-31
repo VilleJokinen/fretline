@@ -1,49 +1,35 @@
 <!--
   The pages (docs/07#places): the navigation on the left and the page on its card. The open song stays loaded behind them.
+  A phone has its own (phone/Pages).
 -->
 <script lang="ts">
   import type { App } from '../../app.svelte.ts';
   import { contextMenu } from '../../menus/trigger.ts';
-  import Button from '../../ui/Button.svelte';
-  import Plus from '../../ui/icons/Plus.svelte';
-  import UserPlus from '../../ui/icons/UserPlus.svelte';
   import Lazy from '../Lazy.svelte';
-  import { bandPage, navSheet, notices, settingsPage } from '../onDemand.ts';
+  import { bandPage, notices, settingsPage } from '../onDemand.ts';
   import AllSongs, { search } from './AllSongs.svelte';
+  import BandButtons from './BandButtons.svelte';
   import Home from './Home.svelte';
   import PageHead from './PageHead.svelte';
+  import { PLACES } from './places.ts';
   import SideNav from './SideNav.svelte';
 
-  let { app, phone }: { app: App; phone: boolean } = $props();
+  let { app }: { app: App } = $props();
 
-  let menuOpen = $state(false);
+  const title = $derived(app.page === 'band' ? (app.band?.name ?? 'Band') : PLACES[app.page].name);
+  // The band was left, or its last song went. The list of bands is a phone's: here they are at the left.
   $effect(() => {
-    if (!phone) menuOpen = false;
-  });
-  const title = $derived(app.band?.name ?? { home: 'Home', songs: 'All songs', band: 'Band', settings: 'Settings' }[app.page]);
-  // The band was left, or its last song went.
-  $effect(() => {
-    if (app.page === 'band' && !app.band) app.go('home');
+    if (app.page === 'bands' || (app.page === 'band' && !app.band)) app.go('home');
   });
   let asked = $state<'add' | 'rename' | 'leave' | null>(null);
-  /** Songs and links go to the band only when its server can be asked, and by someone who may. */
-  const closed = $derived(
-    !app.band || !app.online || (app.shared.conn?.shared.room === app.band.room && (app.shared.readOnly || app.shared.state === 'offline')),
-  );
 </script>
 
 {#snippet none()}{/snippet}
 {#snippet find()}{@render search(app)}{/snippet}
-{#snippet band()}
-  {#if app.band && app.shared.mayInvite(app.band)}
-    {@const id = app.band.base.id}
-    <Button size="large" icon={Plus} disabled={closed} onclick={() => (asked = 'add')}>Add a song</Button>
-    <Button kind="main" size="large" icon={UserPlus} disabled={closed} onclick={() => void app.shared.invite(id)}>Invite</Button>
-  {/if}
-{/snippet}
+{#snippet band()}{#if app.band}<BandButtons {app} band={app.band} onadd={() => (asked = 'add')} />{/if}{/snippet}
 
-<div class="pages" class:phone>
-  {#if !phone}<SideNav {app} />{/if}
+<div class="pages">
+  <SideNav {app} />
   <main
     id="page"
     tabindex="-1"
@@ -52,7 +38,7 @@
     use:contextMenu={{ state: app.contextMenu, label: 'Songs', items: () => app.page === 'settings' ? null : (m) => m.libraryBackgroundMenu(m.libraryMenuHost(app, () => {}, app.page === 'home')) }}
   >
     <div class="inner">
-      <PageHead {app} {title} {phone} onmenu={() => (menuOpen = true)} find={app.page === 'songs' ? find : undefined} buttons={app.band ? band : app.page === 'settings' ? none : undefined} />
+      <PageHead {app} {title} find={app.page === 'songs' ? find : undefined} buttons={app.band ? band : app.page === 'settings' ? none : undefined} />
       <Lazy when later load={notices} props={{ app }} />
       {#if app.band}
         <Lazy when soon load={bandPage} props={{ app, band: app.band, asked, onask: (what) => (asked = what) }} />
@@ -62,9 +48,6 @@
     </div>
   </main>
 </div>
-{#if phone}
-  <Lazy when={menuOpen} keep soon undo={() => (menuOpen = false)} load={navSheet} props={{ app, open: menuOpen, onClose: () => (menuOpen = false) }} />
-{/if}
 
 <style>
   .pages {
@@ -97,15 +80,5 @@
     .inner {
       padding: 20px;
     }
-  }
-  .phone {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .phone > main {
-    margin: 0;
-    border-radius: 0;
-  }
-  .phone .inner {
-    padding: 12px 14px calc(24px + env(safe-area-inset-bottom));
   }
 </style>

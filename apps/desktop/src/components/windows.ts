@@ -1,6 +1,5 @@
 // The everyday windows, in one file of their own (onDemand.ts).
 export { default as CommandPalette } from './CommandPalette.svelte';
-export { default as NavSheet } from './home/NavSheet.svelte';
 export { default as NewSongDialog } from './NewSongDialog.svelte';
 export { default as ProWindow } from './pro/ProWindow.svelte';
 export { default as ShareWindow } from './share/ShareWindow.svelte';

@@ -26,6 +26,7 @@
     renaming,
     onrenamed,
     about,
+    tall = false,
   }: {
     app: App;
     entry: SongEntry;
@@ -39,6 +40,8 @@
     /** With the new name; null when it stays. `key`: ended with a key. */
     onrenamed: (title: string | null, key: boolean) => void;
     about?: string;
+    /** The song's shape is under its name (SongList). */
+    tall?: boolean;
   } = $props();
 
   const shape = $derived(app.summaries.of(e.id));
@@ -82,6 +85,7 @@
 
 <div
   class="row"
+  class:tall
   role="row"
   aria-rowindex={row}
   data-song={e.id}
@@ -121,20 +125,20 @@
             >{e.title}</span
           ></span
         >
-        <span class="meta" title={about || origin || undefined}
+        {#if !tall}<span class="meta" title={about || origin || undefined}
           >{#if about !== undefined}{about}{:else if changed && rec?.changedBy && rec.changedAt}{rec.changedBy} changed it {agoInWords(rec.changedAt)}{:else}{source}{/if}</span
-        >
+        >{:else if shape}<MiniMap parts={shapeOf(shape)} />{/if}
       </button>
     {/if}
   </div>
-  <div role="gridcell" class="form">{#if shape}<MiniMap parts={shapeOf(shape)} />{/if}</div>
+  {#if !tall}<div role="gridcell" class="form">{#if shape}<MiniMap parts={shapeOf(shape)} />{/if}</div>
   <div role="gridcell" class="key" title={shape?.key && shape.key.length > 3 ? keyText(shape.key) : undefined}>{shape?.key ? keyText(shape.key) : ''}</div>
   <div role="gridcell" class="tempo">{shape ? `${Math.round(shape.tempo)} BPM` : ''}</div>
-  <div role="gridcell" class="played">
+  {/if}<div role="gridcell" class="played">
     {#if played}<span {@attach hoverTitle(() => `Last played ${new Date(played).toLocaleString()}`)}>{playedLabel(played)}</span
       >{:else if app.playedKnown && !(e.source === 'builtin' && app.place === 'home')}not yet{/if}
   </div>
-  <div role="gridcell" class="level">
+  {#if !tall}<div role="gridcell" class="level">
     {#if e.difficulty}<span class="dots" role="img" aria-label="{e.difficulty} of 5" title="Difficulty {e.difficulty} of 5"
         >{#each { length: 5 }, i (i)}<i class:full={i < e.difficulty}></i>{/each}</span
       >{/if}
@@ -143,7 +147,7 @@
     <button class="ghost more" data-col="2" tabindex={tab === 2 ? 0 : -1} aria-label="More actions for {e.title}" title="More" {@attach menuButton(app.contextMenu, e.title, menu(e))}
       ><DotsThree size={18} /></button
     >
-  </div>
+  </div>{/if}
 </div>
 
 <style>
@@ -273,6 +277,40 @@
   @media (hover: none) {
     .more {
       opacity: 1;
+    }
+  }
+  /* On a phone's Home, on the frame. Play stays quiet: the song shown large has the main button. */
+  .tall {
+    font-size: 13.5px;
+  }
+  .tall .open {
+    min-height: 44px;
+  }
+  .tall .song :global(.map) {
+    width: 100%;
+    height: 10px;
+    margin-top: 7px;
+  }
+  .tall .played {
+    line-height: 1.35;
+    text-align: right;
+    white-space: normal;
+  }
+  .tall .play {
+    width: 44px;
+    height: 44px;
+  }
+  .row.tall:is(:hover, :focus-within) .play {
+    background: var(--key2);
+    color: var(--ink);
+  }
+  @media (hover: none) {
+    .row.tall:hover:not(:focus-within) {
+      background: none;
+    }
+    .row.tall:hover:not(:focus-within) .play {
+      background: var(--key);
+      color: var(--dim);
     }
   }
   input {

@@ -38,7 +38,6 @@ const PHOSPHOR: Record<'regular' | 'toggles' | 'fill' | 'bold' | 'line', string[
     'guitar',
     'headphones',
     'link-simple',
-    'list',
     'magnet-straight',
     'magnifying-glass',
     'magnifying-glass-minus',

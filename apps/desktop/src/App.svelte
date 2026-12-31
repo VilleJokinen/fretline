@@ -68,6 +68,13 @@
   const phone = $derived(isPhone(width, height));
   /** On a page the song stays loaded behind it, unseen. */
   const behind = $derived(app.place !== 'song');
+  /** On a phone an invite link shows who invited you before anything else: until its window has been there, nothing is seen. */
+  let invited = $state(untrack(() => app.place === 'song'));
+  let asked = false;
+  $effect(() => {
+    if (app.shared.joinOpen) asked = true;
+    else if (asked) invited = false;
+  });
   const viewShown = $derived(!!app.score && !app.practiceMode && !phone);
   /** A panel at the side of the tab. In a narrow window it lies over the card, and what is there gives way (`over`). */
   const side = $derived(!!app.panel && !behind && !app.practiceMode);
@@ -171,14 +178,14 @@
 
 <a class="skip" href={behind ? '#page' : '#score'} onclick={(e) => { e.preventDefault(); focusScore(); }}>{behind ? 'Skip to the page' : 'Skip to score'}</a>
 {#if app.page !== 'home'}
-  <!-- For a phone's Back (platform/backCloses.ts): from All songs, also from a song opened there, it goes to Home, and from
-       Settings to the page before. -->
-  <button hidden data-layer="click" aria-label="Back" onclick={() => (app.page === 'settings' ? (app.settingsOpen = false) : app.go('home'))}></button>
+  <!-- For a phone's Back (platform/backCloses.ts): from All songs, also from a song opened there, and from the bands it goes
+       to Home, and from a band and from Settings to the page before. -->
+  <button hidden data-layer="click" aria-label="Back" onclick={() => app.go(app.pageBefore)}></button>
 {/if}
-{#if behind}<Pages {app} {phone} />{/if}
+{#if behind}{#if phone}<Lazy when load={onDemand.phonePages} props={{ app }} />{:else}<Pages {app} />{/if}{/if}
 <div
   class="app"
-  class:behind
+  class:behind={behind || (phone && invited)}
   class:narrow
   class:phone
   class:over={side && narrow && !phone}
