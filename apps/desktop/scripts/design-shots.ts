@@ -37,26 +37,14 @@
  * 23 December 2026, the date the app is shown.
  */
 import type { Browser, BrowserContextOptions, Page } from 'playwright';
-import { build, preview } from 'vite';
 import { existsSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { startBand, type Band } from './design-shots/band.ts';
 import { cleanUp, interrupted, onEnd } from './design-shots/cleanup.ts';
-import {
-  app,
-  enlarge,
-  fakeMicrophone,
-  launch,
-  LIGHT,
-  NOW,
-  PHONE,
-  player,
-  profile,
-  SMALL,
-  until,
-  type Visit,
-} from './design-shots/browser.ts';
+import { start } from './design-shots/start.ts';
+import { edit, focus, loop, place, quiet, still, target, write } from './design-shots/states.ts';
+import { app, enlarge, fakeMicrophone, LIGHT, NOW, PHONE, player, profile, SMALL, until, type Visit } from './design-shots/browser.ts';
 
 const DESKTOP = join(import.meta.dirname, '..');
 const SITE = join(DESKTOP, '../site');
@@ -73,19 +61,8 @@ let taken = 0;
 const failed: string[] = [];
 const fail = (name: string, e: unknown) => failed.push(`${name}: ${String(e).split('\n')[0]}`);
 
-/** Writes the picture once two in a row are alike, so that nothing is caught half drawn. */
-async function save(page: Page, name: string, { moving = false, fullPage = false } = {}): Promise<void> {
-  const take = () => page.screenshot({ animations: 'disabled', fullPage });
-  await page.waitForTimeout(400);
-  let picture = await take();
-  for (let i = 0; i < 10 && !moving; i++) {
-    await page.waitForTimeout(250);
-    const next = await take();
-    const same = next.equals(picture);
-    picture = next;
-    if (same) break;
-  }
-  writeFileSync(join(OUT, `${name}.png`), picture);
+async function save(page: Page, name: string, how: { moving?: boolean; fullPage?: boolean } = {}): Promise<void> {
+  writeFileSync(join(OUT, `${name}.png`), await still(page, how));
   taken++;
 }
 
@@ -132,30 +109,6 @@ add('01-first-after-close', () => firstSong());
 add('08-phone-first', () => newVisitor(PHONE));
 add('08-phone-after', () => firstSong(PHONE));
 
-/** A loop on the first verse, slowed down to 70 %, as in the targets. */
-async function loop(page: Page): Promise<void> {
-  await app(page, 'a.loopSection(1, true); a.setSpeed(0.7);');
-}
-/** The zoom 110 %, the fourth eighth of bar 4. */
-async function place(page: Page): Promise<void> {
-  await app(page, 'a.setZoom(1.1); a.seekTick(a.timeline.bars[3].startTick + 1440);');
-  await page.waitForTimeout(800);
-}
-/**
- * As the targets play, play-light and small are: with the count-in and the trainer on. The app only says that it plays,
- * so that every picture shows the same beat.
- */
-async function target(page: Page): Promise<void> {
-  await app(
-    page,
-    "a.updateSettings((s) => { s.practice.countIn = true; s.practice.trainer = { ...s.practice.trainer, advance: 'everyN', n: 3 }; });",
-  );
-  await loop(page);
-  await app(page, 'a.toggleTrainer(); a.setSpeed(0.7); a.dismissToast();');
-  await place(page);
-  // Last: what the player still says after a seek would start the clock.
-  await app(page, 'a.playing = true;');
-}
 /** As in states: the fourth pass is over and waits for its grade. */
 async function ask(page: Page): Promise<void> {
   await target(page);
@@ -207,15 +160,6 @@ for (const [name, code] of panels) {
 }
 add('02-play-practice', looped('a.togglePracticeMode();'));
 
-/** Focus as in its target: the loop plays in a verse, on the second beat, with `more` on top. */
-const focus =
-  (more = '', view = 'page') =>
-  async (page: Page) => {
-    await target(page);
-    await app(page, `a.playing = false; a.passCount = 3; a.setView('${view}'); a.togglePracticeMode();`);
-    await page.waitForTimeout(1000);
-    await app(page, `${more} a.playing = true;`);
-  };
 const ASKING = 'a.awaitingGrade = true;';
 /** A bar of count-in before the loop, on its way. */
 async function countingIn(page: Page): Promise<void> {
@@ -269,12 +213,6 @@ add(
   then((page) => strip(FRETBOARD + COLOURS)(page), { options: LIGHT }),
 );
 
-/** Edit on the guitar, three notes in. */
-async function edit(page: Page): Promise<void> {
-  await app(page, "a.setMode('edit', 0);");
-  await page.waitForTimeout(800);
-  for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowRight');
-}
 /** From the song to every song there is. */
 async function songs(page: Page): Promise<void> {
   await app(page, "a.go('songs');");
@@ -293,8 +231,6 @@ const pointed = (row: number) => async (page: Page) => {
     .nth(row)
     .hover({ position: { x: 300, y: 27 } });
 };
-/** Without the note that songs are kept in this browser only. */
-const quiet = (page: Page) => app(page, 'a.backup.dismiss();');
 add('05b-home', then(pointed(0), { page: 'home' }));
 add('05b-home-light', then(pointed(0), { page: 'home', options: LIGHT }));
 add('05b-home-small', then(quiet, { page: 'home', options: SMALL }));
@@ -404,19 +340,6 @@ add(
     await page.getByRole('menu').first().waitFor();
   }),
 );
-// As in the target of Edit: the caret on the 5 of the D string in bar 4. With the drums, a keys track and an empty song.
-const write =
-  (track: number, code = '') =>
-  async (page: Page) => {
-    await app(page, `a.setMode('edit', ${track});`);
-    await page.waitForTimeout(800);
-    await app(
-      page,
-      `a.editor.caret = { ...a.editor.caret, bar: 3, beat: 4, string: ${track ? 11 : 4} }; a.runEdit({ kind: 'move', move: 'prevBeat' }); ${code}`,
-    );
-    await page.locator('.edit-toolbar').waitFor();
-    await page.waitForTimeout(400);
-  };
 const more = async (page: Page) => {
   await write(0)(page);
   await page.getByRole('button', { name: 'More', exact: true }).click();
@@ -884,25 +807,7 @@ async function takeAll(): Promise<void> {
   // Again at the very end: a build that was still running when it was interrupted may have written more.
   process.once('exit', remove);
 
-  const outDir = join(temp, 'app');
-  const configFile = join(DESKTOP, 'vite.config.ts');
-  // The build must not know a real sync server.
-  delete process.env.VITE_SYNC_SERVER;
-  process.chdir(DESKTOP);
-  await build({ configFile, logLevel: 'error', build: { outDir, emptyOutDir: true } });
-  const server = await preview({ configFile, logLevel: 'error', build: { outDir }, preview: { port: 4390 } });
-  onEnd(() => server.close());
-  URL_ = server.resolvedUrls!.local[0]!;
-  // Playwright's own folders go inside ours, so they are removed too, also when the browser doesn't start.
-  const tmp = process.env.TMPDIR;
-  process.env.TMPDIR = temp;
-  try {
-    browser = await launch();
-  } finally {
-    if (tmp === undefined) delete process.env.TMPDIR;
-    else process.env.TMPDIR = tmp;
-  }
-  onEnd(() => browser.close());
+  ({ url: URL_, browser } = await start(temp));
 
   const jobs: (() => Promise<void>)[] = [
     bandPictures,

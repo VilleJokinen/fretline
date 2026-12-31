@@ -2,6 +2,7 @@
 import { chromium, type Browser, type BrowserContextOptions, type Page } from 'playwright';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { INPUT, type PlayedTakes } from './takes.ts';
 
 const SONG = readFileSync(join(import.meta.dirname, 'harbour-lights.json'), 'utf8');
 /** The id the demo song has in the browser's library, so that history and takes can be kept under it. */
@@ -189,7 +190,7 @@ const LIBRARY: MadeUp[] = [
     tempo: 160,
     difficulty: 4,
     tags: ['To learn'],
-    played: 15,
+    played: 30,
   },
   {
     title: 'Night Bus Home',
@@ -280,7 +281,7 @@ function library() {
 }
 
 /** A week and a half of practising: passes per part at the speed where each is clean. */
-function history(): string {
+export function history(): string {
   const parts: [section: string, bars: number, clean: number, earlier: number, bad: number][] = [
     ['intro', 2, 118, 106, 0],
     ['verse', 4, 100, 88, 1],
@@ -312,6 +313,8 @@ export interface Visit {
   options?: BrowserContextOptions;
   /** Without the two takes on the guitar (for the empty and the recording pictures of Tracks). */
   noTakes?: boolean;
+  /** Other takes instead of those two. */
+  takes?: PlayedTakes;
   page?: 'home' | 'songs' | 'band';
 }
 
@@ -320,13 +323,13 @@ export interface Visit {
  * messages, in the demo song; with `page` on that page instead. All of it is put into the browser's storage before the app starts, as an earlier visit would
  * have left it (e2e/upgrade.e2e.ts holds every later version of the app to reading that).
  */
-export async function player(browser: Browser, url: string, { options, noTakes, page: place }: Visit = {}): Promise<Page> {
+export async function player(browser: Browser, url: string, { options, noTakes, takes, page: place }: Visit = {}): Promise<Page> {
   const page = await profile(browser, options);
   await fakeMicrophone(page);
   await page.clock.setFixedTime(NOW);
   await page.goto(url + 'manifest.webmanifest');
   await page.evaluate(
-    async ({ song, id, stats, takes, addedAt, library, profileId, bandServer, bands }) => {
+    async ({ song, id, stats, takes, played, addedAt, library, profileId, bandServer, bands }) => {
       const put = (name: string, keyPath: string | null, entries: [string | undefined, unknown][]) =>
         new Promise<void>((resolve, reject) => {
           const open = indexedDB.open(name, 1);
@@ -402,7 +405,13 @@ export async function player(browser: Browser, url: string, { options, noTakes, 
         }
         return new Uint8Array(view.buffer);
       };
-      if (takes) {
+      if (played) {
+        const bytes = (base64: string) => Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+        await put('fretline-recordings', null, [
+          [`${id}/takes.json`, new TextEncoder().encode(played.index)],
+          ...played.files.map(([name, base64]): [string, unknown] => [`${id}/${name}`, bytes(base64)]),
+        ]);
+      } else if (takes) {
         const take = (n: number, seconds: number) => ({
           id: `01TAKE000000000000000000${n}A`,
           name: `Take ${n}`,
@@ -438,6 +447,7 @@ export async function player(browser: Browser, url: string, { options, noTakes, 
       id: SONG_ID,
       stats: history(),
       takes: !noTakes,
+      played: takes,
       addedAt: NOW.getTime() - 3600_000,
       library: library(),
       profileId: PROFILE_ID,
@@ -476,7 +486,7 @@ async function scoreOnScreen(page: Page): Promise<void> {
 
 /** A tone instead of a microphone. */
 export async function fakeMicrophone(page: Page): Promise<void> {
-  await page.addInitScript(() => {
+  await page.addInitScript((name) => {
     let seed = 1;
     Math.random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
     if (!navigator.mediaDevices) return;
@@ -489,7 +499,8 @@ export async function fakeMicrophone(page: Page): Promise<void> {
       level.gain.value = 0.3;
       tone.connect(level).connect(out);
       tone.start();
+      Object.defineProperty(out.stream.getAudioTracks()[0], 'label', { value: name });
       return out.stream;
     };
-  });
+  }, INPUT);
 }

@@ -110,6 +110,8 @@ export const PNGS: { file: string; size: number; tile?: Look['tile'] }[] = [
   { file: `${APP}/icons/icon-maskable-512.png`, size: 512, tile: 'full' },
   { file: `${APP}/icons/apple-touch-icon.png`, size: 180, tile: 'full' },
   { file: `${SITE}/apple-touch-icon.png`, size: 180, tile: 'full' },
+  // For the page in the Microsoft Store, which cuts the corners too.
+  { file: 'apps/desktop/msix/store-listing/icon-300.png', size: 300, tile: 'full' },
 ];
 
 /** In icon.ico: what Windows asks for at 100, 125 and 150 % and up. */
