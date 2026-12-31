@@ -6,8 +6,11 @@
   import Avatar from '../ui/Avatar.svelte';
   import { PartPick } from './partPick.svelte.ts';
 
-  /** `thin`: under Focus, on the page's own shade, with names only. */
-  let { app, thin = false }: { app: App; thin?: boolean } = $props();
+  /**
+   * `thin`: under Focus, on the page's own shade, with names only. `swipe`: a phone's, a row to swipe. No block is narrower
+   * than its name needs, and it follows the song.
+   */
+  let { app, thin = false, swipe = false }: { app: App; thin?: boolean; swipe?: boolean } = $props();
 
   // svelte-ignore state_referenced_locally
   const parts = new PartPick(app, barAt);
@@ -16,7 +19,27 @@
   const loop = $derived(parts.loop);
   const dragged = $derived(parts.dragged);
 
-  /** Shares of the song as shares of the map's width. */
+  /** The narrowest block of a row to swipe, with the 3 px after it. */
+  const LEAST = 67;
+  /** The room for the map. */
+  let room = $state(0);
+  /** The blocks of a row to swipe, in pixels: as the song's time has them, but none too narrow. */
+  const row = $derived.by(() => {
+    if (!swipe || !room) return null;
+    let left = 0;
+    const blocks = spans.map((s) => {
+      const width = Math.max(LEAST, (s.end - s.start) * room);
+      const block = { s, left, width };
+      left += width;
+      return block;
+    });
+    return { blocks, width: left };
+  });
+  /** A share of the song's time as a share of the map's width. */
+  function along(x: number): number {
+    const b = row && (row.blocks.find((q) => x < q.s.end) ?? row.blocks.at(-1));
+    return row && b ? (b.left + ((x - b.s.start) / (b.s.end - b.s.start || 1)) * b.width) / row.width : x;
+  }
   const pct = (x: number) => `${(x * 100).toFixed(3)}%`;
   function frac(t: Timeline, first: number, last: number): [number, number] {
     const total = t.totalMs || 1;
@@ -27,7 +50,7 @@
   function frame(first: number, last: number): { left: string; width: string } {
     const [a, b] = frac(tl!, first, last);
     const gap = spans.some((s, i) => s.lastBar === last && i < spans.length - 1) ? 3 : 0;
-    return { left: `calc(${pct(a)} - 4px)`, width: `calc(${pct(b - a)} + ${8 - gap}px)` };
+    return { left: `calc(${pct(along(a))} - 4px)`, width: `calc(${pct(along(b) - along(a))} + ${8 - gap}px)` };
   }
 
   // The playhead is moved straight on the element, a few times a second: it is one pixel or less at a time.
@@ -35,17 +58,43 @@
   onMount(() => {
     let at = -1;
     let el: HTMLElement | undefined;
+    let drawn: typeof row = null;
     const id = setInterval(() => {
       const total = app.timeline?.totalMs ?? 0;
       const now = total > 0 ? Math.min(1, app.clock.now() / total) : 0;
-      if (!head || (now === at && el === head)) return;
+      // The row gets its width a moment after it is there.
+      if (!head || (now === at && el === head && row === drawn)) return;
       at = now;
       el = head;
+      drawn = row;
       // Its box is as wide as the map, so this is a share of the map.
-      head.style.transform = `translateX(${pct(now)})`;
+      head.style.transform = `translateX(${pct(along(now))})`;
+      if (row) follow(along(now) * row.width);
     }, 100);
     return () => clearInterval(id);
   });
+
+  // The row follows the song, but not while a finger moves it, nor for a while after.
+  const REST = 3000;
+  let scroller = $state<HTMLElement>();
+  let held = -Infinity;
+  let part = -1;
+  const hold = () => (held = Infinity);
+  const letGo = () => (held = performance.now() + REST);
+  /** It glides on after the finger is gone. */
+  const onscroll = () => held > performance.now() && held < Infinity && letGo();
+  function follow(x: number) {
+    if (!row || !scroller || held > performance.now()) return;
+    const i = row.blocks.findIndex((b) => x < b.left + b.width);
+    const block = row.blocks[i < 0 ? row.blocks.length - 1 : i]!;
+    const seen = (from: number, to: number) => from >= scroller!.scrollLeft && to <= scroller!.scrollLeft + room;
+    // On to the next part when it isn't all there, and along with the playhead through one that is wider than the row.
+    if (seen(x - 16, x + 16) && (i === part || seen(block.left, block.left + block.width))) return void (part = i);
+    const first = part < 0;
+    part = i;
+    const mid = block.width > room ? x : block.left + block.width / 2;
+    scroller.scrollTo({ left: Math.max(0, mid - room / 2), behavior: first || app.reducedMotion ? 'instant' : 'smooth' });
+  }
 
   // How close each part is to full speed: read once when the song opens and again after a graded pass.
   let clean = $state.raw<ReadonlyMap<string, number>>(new Map());
@@ -99,16 +148,17 @@
   }
 </script>
 
-{#if tl && spans.length}
+{#snippet map()}
   <!-- svelte-ignore a11y_no_static_element_interactions: dragging is a pointer shortcut; each section is a button for the keyboard. -->
   <div
     class="sections"
     class:thin
+    style:width={row ? `${row.width}px` : undefined}
     role="group"
-    aria-label="Sections: click one to pick it for the loop, or drag across bars"
+    aria-label={swipe ? 'Sections: tap one to pick it for the loop' : 'Sections: click one to pick it for the loop, or drag across bars'}
     bind:this={track}
     bind:clientWidth={width}
-    onpointerdown={parts.onDown}
+    onpointerdown={swipe ? undefined : parts.onDown}
   >
     {#each spans as s, i (i)}
       {@const speed = cleanOf(s)}
@@ -118,8 +168,8 @@
         data-space-plays
         class:full={parts.isFull(s)}
         class:last={i === spans.length - 1}
-        style:left={pct(s.start)}
-        style:--share={pct(s.end - s.start)}
+        style:left={pct(along(s.start))}
+        style:--share={pct(along(s.end) - along(s.start))}
         style:--paint="var({partVar(app.partColors[s.sectionIndex])})"
         style:--paint-line="var({partLineVar(app.partColors[s.sectionIndex])})"
         onclick={() => parts.pick(s)}
@@ -133,7 +183,7 @@
         {#if speed}<span class="clean"><span style:width="{Math.min(100, percent)}%"></span></span>{/if}
       </button>
     {/each}
-    {#each numbers as n (n.bar)}<span class="number" style:left={pct(n.at)} aria-hidden="true">{n.bar}</span>{/each}
+    {#each numbers as n (n.bar)}<span class="number" style:left={pct(along(n.at))} aria-hidden="true">{n.bar}</span>{/each}
     {#if loop}
       {@const f = frame(loop.firstBar, loop.lastBar)}
       <div class="loop" class:off={!loop.enabled} style:left={f.left} style:width={f.width} aria-hidden="true"></div>
@@ -144,9 +194,28 @@
     {/if}
     <div class="run" bind:this={head} aria-hidden="true"><div class="head"></div></div>
     {#each mates as { member, at } (member.id)}
-      <span class="mate" style:left={pct(at)} aria-hidden="true"><Avatar name={member.name || 'Bandmate'} color={member.color} size={22} said /></span>
+      <span class="mate" style:left={pct(along(at))} aria-hidden="true"><Avatar name={member.name || 'Bandmate'} color={member.color} size={22} said /></span>
     {/each}
   </div>
+{/snippet}
+
+{#if tl && spans.length}
+  {#if swipe}
+    <!-- svelte-ignore a11y_no_static_element_interactions: only a finger holds it; the keyboard moves it by the focus. -->
+    <div
+      class="swipe"
+      class:still={!row || row.width <= room}
+      bind:this={scroller}
+      {onscroll}
+      onwheel={letGo}
+      ontouchstart={hold}
+      ontouchend={letGo}
+      ontouchcancel={letGo}
+    >
+      <!-- The scrolled box has room around the map, for the frame and the playhead; this one is what fits in it. -->
+      <div class="room" bind:clientWidth={room}>{@render map()}</div>
+    </div>
+  {:else}{@render map()}{/if}
 {/if}
 
 <style>
@@ -169,7 +238,7 @@
     padding: 0;
     border: 0;
     border-radius: 7px;
-    background: color-mix(in oklab, var(--paint) var(--map-quiet), var(--frame));
+    background-color: color-mix(in oklab, var(--paint) var(--map-quiet), var(--frame));
     color: var(--ink);
     font-size: 14px;
     font-weight: 700;
@@ -182,11 +251,11 @@
     width: max(2px, var(--share));
   }
   .span:hover:not(:disabled) {
-    background: color-mix(in oklab, var(--paint) calc(var(--map-quiet) + 8%), var(--frame));
+    background-color: color-mix(in oklab, var(--paint) calc(var(--map-quiet) + 8%), var(--frame));
   }
   .span.full,
   .span.full:hover:not(:disabled) {
-    background: var(--paint);
+    background-color: var(--paint);
     color: var(--on-paint);
   }
   .top,
@@ -277,6 +346,51 @@
     .sections.thin {
       height: 44px;
     }
+  }
+  /* A row to swipe: 44 high for a finger, drawn 30 high. It never moves the page or the browser's history. */
+  .swipe {
+    overflow: auto hidden;
+    overscroll-behavior: contain;
+    scrollbar-width: none;
+    touch-action: pan-x;
+    /* Room for a bandmate's initial above it. */
+    margin-top: -6px;
+    padding: 6px var(--map-edge, 10px) 0;
+  }
+  .swipe.still {
+    touch-action: none;
+  }
+  .swipe .sections {
+    height: 44px;
+    touch-action: inherit;
+  }
+  .swipe .span {
+    gap: 3px;
+    padding: 7px 0;
+    border-radius: 7px / 14px;
+    background-clip: content-box;
+    font-size: 12.5px;
+    line-height: 16px;
+  }
+  .swipe .span:focus-visible {
+    outline-offset: -10px;
+  }
+  .swipe :is(.top, .clean) {
+    margin: 0 5px;
+  }
+  .swipe .clean {
+    height: 3px;
+  }
+  .swipe .loop {
+    top: 3px;
+    bottom: 3px;
+  }
+  .swipe .head {
+    top: 1px;
+    bottom: 1px;
+  }
+  .swipe .mate {
+    top: -4px;
   }
   .number {
     position: absolute;

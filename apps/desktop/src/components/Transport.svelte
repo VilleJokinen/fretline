@@ -1,7 +1,7 @@
 <!--
   The dock: the section map, then one row of controls (docs/38-design.md#the-window). On the left play and where the song
   is, in the middle loop, speed and trainer, on the right what is on while you play, the panels and Record. In Edit
-  the right side is the editor's (edit/EditDock.svelte), but not while a take is recorded. In Tracks the ruler is the map, and what isn't about recording is behind More. The parts are in dock/. Focus has a row of its own (StageView). A phone keeps play, back to the start, loop and speed; the rest is in its menu (PhoneMenu).
+  the right side is the editor's (edit/EditDock.svelte), but not while a take is recorded. In Tracks the ruler is the map, and what isn't about recording is behind More. The parts are in dock/. Focus has a row of its own (StageView). A phone has its own (phone/PlayerDock).
 -->
 <script lang="ts">
   import { tick } from 'svelte';
@@ -27,8 +27,7 @@
   });
   /** A finished pass waits for its grade. */
   const waiting = $derived(!!app.loop?.enabled && app.recordsStats && app.settings.practice.grading && app.awaitingGrade);
-  // A phone has the question in its menu.
-  const asking = $derived(waiting && !recording && !app.smallScreen);
+  const asking = $derived(waiting && !recording);
 
   const writing = $derived(app.editing && !recording);
   const tracks = $derived(app.mode === 'tracks');
@@ -241,70 +240,6 @@
   @media (min-width: 1024px) and (max-width: 1179px) and (pointer: coarse) {
     .far {
       --tile: 52px;
-    }
-  }
-  :global(.app.phone) .transport {
-    padding: 10px 8px max(8px, env(safe-area-inset-bottom));
-  }
-  :global(.app.phone) .row {
-    flex-wrap: nowrap;
-    justify-content: space-between;
-    gap: 6px;
-    min-height: 0;
-    margin-top: 6px;
-    padding: 0;
-  }
-  :global(.app.phone) .break,
-  :global(.app.phone) .trainer-part {
-    display: none;
-  }
-  :global(.app.phone) .end {
-    display: contents;
-  }
-  :global(.app.phone) .loop-part {
-    flex: 1 1 44px;
-    min-width: 44px;
-    margin: 0;
-  }
-  :global(.app.phone) .row :global(.chip) {
-    justify-content: center;
-    width: 100%;
-    padding: 0 10px;
-    gap: 8px;
-  }
-  :global(.app.phone) .row :global(.chip.hint .sub) {
-    display: none;
-  }
-  /* The part's colour and name say it; there is no room for the icon too. */
-  @media (min-width: 360px) and (max-width: 479px) {
-    :global(.app.phone) .row :global(.chip.on > .icon) {
-      display: none;
-    }
-  }
-  @media (max-width: 359px) {
-    :global(.app.phone) .row :global(.chip .words) {
-      display: none;
-    }
-    :global(.app.phone) .row {
-      gap: 4px;
-    }
-  }
-  /* Phone in landscape: sections and controls share one line, so the score keeps the height. */
-  @media (max-height: 500px) and (max-width: 1023px) and (orientation: landscape) {
-    :global(.app.phone) .transport {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-    }
-    :global(.app.phone) .transport > :global(.sections) {
-      flex: 1;
-      min-width: 0;
-    }
-    :global(.app.phone) .row {
-      margin-top: 0;
-    }
-    :global(.app.phone) .loop-part {
-      max-width: 120px;
     }
   }
 </style>

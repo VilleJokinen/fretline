@@ -8,8 +8,10 @@
   import type { Snippet } from 'svelte';
   import type { HTMLDialogAttributes } from 'svelte/elements';
   import { keepFocus } from '../platform/keepFocus.ts';
+  import Grab from './Grab.svelte';
   import IconButton from './IconButton.svelte';
   import X from './icons/X.svelte';
+  import { swipeAway } from './sheet.ts';
 
   let {
     title,
@@ -31,10 +33,11 @@
     open: boolean;
     width?: number;
     /**
-     * `sheet` lies at the bottom edge, for a phone, and closes with a tap above it too. `bare` is only the surface: the
-     * content brings its own heading and layout, and `title` names it.
+     * `sheet` lies at the bottom edge, for a phone, and closes as Sheet does: a swipe down, its handle, a tap above it.
+     * `tray` is one without a heading. `bare` is only the surface: the content brings its own heading and layout. `title`
+     * names those two.
      */
-    look?: 'window' | 'sheet' | 'bare';
+    look?: 'window' | 'sheet' | 'tray' | 'bare';
     onclose: () => void;
     /** Beside the heading. */
     aside?: Snippet;
@@ -43,6 +46,8 @@
   } = $props();
 
   const id = $props.id();
+  const sheet = $derived(look === 'sheet' || look === 'tray');
+  const headed = $derived(look === 'window' || look === 'sheet');
   let dialog: HTMLDialogElement;
   let body: HTMLElement | undefined = $state();
   let textOnly = $state(false);
@@ -79,32 +84,34 @@
 <dialog
   {...rest}
   bind:this={dialog}
-  class={['window', look, cls]}
+  class={['window', look, { sheet }, cls]}
   style:--width="{width}px"
-  aria-label={look === 'bare' ? title : undefined}
-  aria-labelledby={look === 'bare' ? undefined : id}
+  aria-label={headed ? undefined : title}
+  aria-labelledby={headed ? id : undefined}
   oncancel={(e) => {
     // Esc: said now, so that the button that opened it can be pressed again before the close event. A file field inside says "cancel" too.
     if (e.target === dialog && open) onclose();
   }}
   onclose={() => open && !dialog.open && onclose()}
-  onclick={(e) => look === 'sheet' && e.target === dialog && onclose()}
+  onclick={(e) => sheet && e.target === dialog && onclose()}
   onkeydown={(e) => {
     onkeydown?.(e);
     e.stopPropagation();
   }}
+  {@attach sheet && swipeAway(() => onclose())}
 >
+  {#if sheet}<Grab onclose={() => onclose()} />{/if}
   {#if look === 'bare'}
     {@render children()}
   {:else}
-    <header>
+    {#if headed}<header>
       <div class="heading">
         <h2 {id}>{title}</h2>
         {#if sub}<p>{sub}</p>{/if}
       </div>
       {@render aside?.()}
-      {#if !buttons}<IconButton icon={X} label="Close" data-moves onclick={onclose} />{/if}
-    </header>
+      {#if !buttons && !sheet}<IconButton icon={X} label="Close" data-moves onclick={onclose} />{/if}
+    </header>{/if}
     <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
     <div class="body" tabindex={textOnly ? 0 : undefined} bind:this={body}>{@render children()}</div>
     {#if buttons}<footer>{@render buttons()}</footer>{/if}
@@ -133,8 +140,21 @@
   }
   .sheet {
     width: min(var(--width), 100vw);
+    max-height: 85vh;
+    max-height: 85dvh;
     margin: auto auto 0;
+    padding-top: 28px;
     border-radius: 18px 18px 0 0;
+    /* The handle reaches out of it. The content scrolls inside. */
+    overflow: visible;
+  }
+  :global(:root:not([data-still])) .sheet[open] {
+    animation: rise 160ms ease-out;
+  }
+  @keyframes rise {
+    from {
+      translate: 0 100%;
+    }
   }
   header {
     display: flex;
@@ -193,7 +213,8 @@
     border-radius: 18px;
   }
   .sheet header {
-    padding: 8px 8px 4px 16px;
+    min-height: 0;
+    padding: 0 16px 6px;
   }
   .sheet h2 {
     overflow: hidden;
@@ -201,7 +222,8 @@
     white-space: nowrap;
   }
   .sheet .body {
-    padding: 4px 12px max(14px, env(safe-area-inset-bottom));
+    padding: 4px 16px max(14px, env(safe-area-inset-bottom));
+    overflow-x: hidden;
   }
   @media (pointer: coarse) {
     footer :global(button) {

@@ -8,6 +8,4 @@ export { default as EditHint } from './EditHint.svelte';
 export { default as EditToolbar } from './EditToolbar.svelte';
 export { default as Fretboard } from './Fretboard.svelte';
 export { default as Notices } from './notices/Notices.svelte';
-export { default as PhoneMenu } from './PhoneMenu.svelte';
-export { default as RecordStrip } from './RecordStrip.svelte';
 export { default as SidePanel } from './SidePanel.svelte';

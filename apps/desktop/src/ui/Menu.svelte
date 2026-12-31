@@ -1,30 +1,35 @@
 <!--
   The one look of every menu: right-click, under a button and ⋯ (components/ContextMenu.svelte opens it and has its keys).
-  Its rows are MenuItems, `hr` parts the groups and `.heading` names one. `sheet`: on a phone or a touch screen it lies at the
-  bottom edge.
+  Its rows are MenuItems, `hr` parts the groups and `.heading` names one. `sheet`: what closes it on a phone or a touch
+  screen, where it is a sheet.
 -->
 <script lang="ts">
   import type { Snippet } from 'svelte';
   import type { HTMLAttributes } from 'svelte/elements';
+  import Sheet from './Sheet.svelte';
 
   let {
     label,
-    sheet = false,
+    sheet,
     ref = $bindable(),
     children,
     class: cls,
     ...rest
   }: HTMLAttributes<HTMLDivElement> & {
     label: string;
-    sheet?: boolean;
+    sheet?: (() => void) | false;
     ref?: HTMLDivElement;
     children: Snippet;
   } = $props();
 </script>
 
-<div {...rest} bind:this={ref} class={['float', 'menu', { sheet }, cls]} role="menu" tabindex="-1" aria-label={label}>
-  {@render children()}
-</div>
+{#snippet list()}
+  <div {...rest} bind:this={ref} class={['menu', { float: !sheet, low: sheet }, cls]} role="menu" tabindex="-1" aria-label={label}>
+    {@render children()}
+  </div>
+{/snippet}
+
+{#if sheet}<Sheet class="menu-sheet" onclose={sheet}>{@render list()}</Sheet>{:else}{@render list()}{/if}
 
 <style>
   .menu {
@@ -36,13 +41,16 @@
     padding: 6px;
     outline: none;
   }
-  .sheet {
+  /* In a sheet, which scrolls it. */
+  .low {
     width: auto;
-    max-width: 480px;
-    max-height: 85vh;
-    margin: 0 auto;
-    padding: 10px 10px calc(10px + env(safe-area-inset-bottom));
-    border-radius: 18px 18px 0 0;
+    min-width: 0;
+    max-width: none;
+    max-height: none;
+    padding: 0;
+  }
+  :global(.menu-sheet > .sheet-body) {
+    padding: 0 10px calc(10px + env(safe-area-inset-bottom));
   }
   .menu :global(hr) {
     height: 1px;
@@ -58,7 +66,7 @@
     font-weight: 600;
     line-height: 1.45;
   }
-  :global(:root:not([data-still])) .menu {
+  :global(:root:not([data-still])) .menu.float {
     animation: appear 120ms ease-out;
   }
   @keyframes appear {

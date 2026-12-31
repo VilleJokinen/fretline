@@ -1,6 +1,6 @@
 <!--
-  The one place at the side of the tab (App.svelte): the mix, progress, the band, Edit's details or Tracks' take, as `app.panel` says. On a phone the
-  mix is a sheet over the dock and the others lie over the tab.
+  The one place at the side of the tab (App.svelte): the mix, progress, the band, Edit's details or Tracks' take, as `app.panel` says. On a phone it is a
+  sheet.
 -->
 <script lang="ts">
   import { innerWidth } from 'svelte/reactivity/window';
@@ -14,6 +14,7 @@
   import Button from '../ui/Button.svelte';
   import LinkSimple from '../ui/icons/LinkSimple.svelte';
   import Panel from '../ui/Panel.svelte';
+  import Sheet from '../ui/Sheet.svelte';
   import BandPanel from './BandPanel.svelte';
   import DetailsPanel from './edit/DetailsPanel.svelte';
   import Lazy from './Lazy.svelte';
@@ -35,15 +36,28 @@
   /** Beside the tab the part's card is the first thing in it. Where it lies on the tab it has its × like the others. */
   const bare = $derived(panel === 'details' && (innerWidth.current ?? 0) >= NARROW_WIDTH);
 
-  let el = $state<HTMLElement>();
+  let el = $state<HTMLDivElement>();
   // Another panel starts at its top.
   $effect(() => {
     void panel;
     el?.querySelector('.body')?.scrollTo(0, 0);
   });
 
+  /** What is behind a sheet can't be reached until it goes. A message over it can. */
+  let free = () => {};
+  function alone(sheet: HTMLElement) {
+    const behind = [...sheet.parentElement!.querySelectorAll<HTMLElement>(':scope > :is(.topbar, main, .transport)')];
+    for (const e of behind) e.inert = true;
+    free = () => {
+      for (const e of behind) e.inert = false;
+    };
+    sheet.querySelector<HTMLElement>('.panel')?.focus({ preventScroll: true });
+    return () => free();
+  }
+
   function close() {
     const was = app.panel;
+    free();
     app.closePanel();
     document.querySelector<HTMLElement>(`[data-panel~="${was}"]`)?.focus();
     // Where its button isn't shown: the score.
@@ -71,14 +85,17 @@
   }
 </script>
 
-<!-- A sheet closes with a press outside it, a panel stays. -->
-<svelte:window onpointerdown={(e) => app.smallScreen && panel === 'mix' && !el?.contains(e.target as Node) && app.closePanel()} />
-
-<div class={['side', panel]} bind:this={el}>
-  <Panel {title} {keys} {bare} narrow={app.mode !== 'play'} onclose={close} {onescape} {actions}>
+{#snippet inside()}
+  <Panel {title} {keys} {bare} sheet={app.smallScreen} narrow={app.mode !== 'play'} onclose={close} {onescape} {actions}>
     {#if panel === 'mix'}<MixPanel {app} />{:else if panel === 'progress'}<ProgressPanel {app} />{:else if panel === 'band'}<BandPanel {app} />{:else if panel === 'details'}<DetailsPanel {app} />{:else if app.tracks}<Lazy when load={onDemand.tracksPanel} props={{ view: app.tracks }} {app} />{/if}
   </Panel>
-</div>
+{/snippet}
+
+{#if app.smallScreen}
+  <Sheet class={['side', 'panel-sheet', panel]} bind:ref={el} onclose={close} {@attach alone}>{@render inside()}</Sheet>
+{:else}
+  <div class={['side', panel]} bind:this={el}>{@render inside()}</div>
+{/if}
 
 {#snippet actions()}
   {#if panel === 'take' && app.tracks}<Lazy when load={onDemand.tracksPanelHead} props={{ view: app.tracks }} {app} />{/if}
@@ -114,24 +131,20 @@
   .details > :global(.panel.bare > .body) {
     padding-top: 12px;
   }
-  :global(.app.phone) .side {
-    z-index: 9;
-    margin: 0;
+  /* Under the messages. */
+  :global(.app.phone) {
+    --sheet-over: 25;
   }
-  :global(.app.phone) .side > :global(.panel) {
-    width: 100%;
-    border-radius: 0;
+  :global(.panel-sheet > .sheet-body) {
+    display: flex;
+    padding: 0;
+    overflow: hidden;
   }
-  :global(.app.phone) .mix {
-    position: fixed;
-    inset: auto 0 0;
-    z-index: 25;
-    --panel-from: 0 24px;
-    max-height: calc(100dvh - 16px);
+  :global(.panel-sheet .panel > .body) {
+    overscroll-behavior: contain;
+    padding: 0 18px calc(18px + env(safe-area-inset-bottom));
   }
-  :global(.app.phone) .mix > :global(.panel) {
-    border-radius: 18px 18px 0 0;
-    background: var(--raise);
-    box-shadow: var(--shadow);
+  :global(.panel-sheet.mix .panel > .body) {
+    padding-inline: 10px;
   }
 </style>

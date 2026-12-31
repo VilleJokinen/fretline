@@ -1,6 +1,6 @@
 <!--
   The top bar: the way back to the songs, the open song's name with its menu, the part you play, whether it is saved, search,
-  the band, Share, and Play, Edit and Tracks in the corner. A phone keeps the name, search and one menu for the rest (PhoneMenu).
+  the band, Share, and Play, Edit and Tracks in the corner. A phone has its own (phone/PlayerTop).
 -->
 <script lang="ts">
   import { tick } from 'svelte';
@@ -8,34 +8,21 @@
   import type { App } from '../app.svelte.ts';
   import BandButton from './BandButton.svelte';
   import Lazy from './Lazy.svelte';
+  import PartYouPlay from './PartYouPlay.svelte';
   import { saveState } from './onDemand.ts';
   import { menuButton, openFrom } from '../menus/contextMenu.svelte.ts';
   import type { MenuBuild } from '../menus/menu.ts';
-  import { myPart, partKind, tuningOf } from '../player/parts.ts';
   import { keyLabel } from '../shortcuts/shortcuts.ts';
   import { PRODUCT_NAME } from '../product.ts';
   import Button from '../ui/Button.svelte';
   import IconButton from '../ui/IconButton.svelte';
   import Tooltip from '../ui/Tooltip.svelte';
-  import Bass from '../ui/icons/Bass.svelte';
   import CaretDown from '../ui/icons/CaretDown.svelte';
   import CaretLeft from '../ui/icons/CaretLeft.svelte';
-  import DotsThreeVertical from '../ui/icons/DotsThreeVertical.svelte';
-  import Drums from '../ui/icons/Drums.svelte';
-  import Guitar from '../ui/icons/Guitar.svelte';
   import MagnifyingGlass from '../ui/icons/MagnifyingGlass.svelte';
-  import PianoKeys from '../ui/icons/PianoKeys.svelte';
   import UserPlus from '../ui/icons/UserPlus.svelte';
 
-  let {
-    app,
-    phone,
-    onMore,
-  }: { app: App; phone: boolean; onMore: () => void } = $props();
-
-  // Things in the overflow menu that need attention while it is closed.
-  const recording = $derived(app.rec?.status === 'recording');
-  const askGrade = $derived(!!app.loop?.enabled && app.recordsStats && app.settings.practice.grading && app.awaitingGrade);
+  let { app }: { app: App } = $props();
 
   const editName = $derived((app.editSong ?? app.songData)?.tracks[app.editTrack]?.name ?? app.mixer[app.editTrack]?.name ?? '');
   let editArrow = $state<HTMLButtonElement>();
@@ -50,15 +37,6 @@
     // Where the editing keys work.
     if (app.editing) focusScore();
   }
-
-  const PART_ICONS = { guitar: Guitar, bass: Bass, drums: Drums, keys: PianoKeys };
-  const part = $derived.by(() => {
-    const p = app.score ? myPart(app.mixer) : null;
-    if (!p) return null;
-    const { track, more } = p;
-    const name = more ? `${track.name} +${more}` : track.name;
-    return { name, icon: PART_ICONS[partKind(track, app.editSong ?? app.songData)], tuning: tuningOf(app.player, track) };
-  });
 
   const title = $derived(app.songTitle || PRODUCT_NAME);
 
@@ -89,7 +67,7 @@
       ><CaretLeft size={18} /><span class="word">Songs</span></Button
     >
   </Tooltip>
-  {#if phone || !app.current}
+  {#if !app.current}
     <div class="name plain">
       <h1>{title}</h1>
       {#if app.songArtist}<span class="artist">{app.songArtist}</span>{/if}
@@ -115,20 +93,10 @@
     </h1>
   {/if}
   <!-- In Edit the tab says and changes the track, and what you play stays as it was. -->
-  {#if part && !phone && !app.editing}
-    <button class="part" aria-label="{part.name}{part.tuning && `, ${part.tuning}`}: the part you play" {@attach menuButton(app.contextMenu, 'You play', (m) => m.partItems(app))}>
-      <part.icon size={17} /><span class="track">{part.name}</span>{#if part.tuning}<span class="tuning">{part.tuning}</span>{/if}<CaretDown size={10} />
-    </button>
-  {/if}
+  {#if !app.editing}<PartYouPlay {app} />{/if}
   <div class="spacer"></div>
-  <Lazy when={saved && !phone} soon load={saveState} props={{ app }} />
-  <IconButton icon={MagnifyingGlass} label="Search" keys={phone ? undefined : keyLabel(app, 'palette')} onclick={() => (app.paletteOpen = true)} />
-  {#if phone}
-    <button class="ghost more" onclick={onMore} aria-label={askGrade ? 'More: grade the last pass' : recording ? 'More: recording' : 'More'}>
-      <DotsThreeVertical size={20} />
-      {#if askGrade || recording}<span class="badge"></span>{/if}
-    </button>
-  {:else}
+  <Lazy when={saved} soon load={saveState} props={{ app }} />
+  <IconButton icon={MagnifyingGlass} label="Search" keys={keyLabel(app, 'palette')} onclick={() => (app.paletteOpen = true)} />
     {#if app.current?.source === 'shared' && app.shared.state}<BandButton {app} />{/if}
     <Button class="share" icon={UserPlus} aria-label="Share" disabled={!app.current} onclick={() => app.openShare()}>Share</Button>
     <!-- The arrow is no tab, so it is not in the list of tabs; it is drawn beside Edit all the same. -->
@@ -168,7 +136,6 @@
         >
       {/if}
     </div>
-  {/if}
 </header>
 
 <style>
@@ -277,55 +244,10 @@
   .modes .to-tracks {
     order: 2;
   }
-  /* The part you play. */
-  .topbar > .part {
-    display: flex;
-    /* It gives way before the song's name does, its tuning first. */
-    flex: 0 1000 auto;
-    align-items: center;
-    gap: 8px;
-    min-width: 88px;
-    height: 36px;
-    margin-left: 4px;
-    padding: 0 12px;
-    white-space: nowrap;
-  }
-  .track {
-    max-width: 180px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  .tuning {
-    flex: 0 1000 auto;
-    min-width: 0;
-    overflow: hidden;
-    color: var(--dim);
-    font-weight: 500;
-  }
-  .part :global(.icon) {
-    flex: none;
-  }
   .edit .which {
     max-width: 120px;
     overflow: hidden;
     text-overflow: ellipsis;
-  }
-  .more {
-    position: relative;
-    display: grid;
-    place-items: center;
-    width: 44px;
-    padding: 0;
-    color: var(--ink);
-  }
-  .badge {
-    position: absolute;
-    top: 7px;
-    right: 7px;
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    background: var(--ink);
   }
   @media (max-width: 1179px) {
     .topbar {
@@ -337,14 +259,6 @@
     }
     .topbar > :global(.songs) {
       padding: 0 9px;
-    }
-  }
-  @media (max-width: 959px) {
-    .tuning {
-      display: none;
-    }
-    .track {
-      max-width: 110px;
     }
   }
   @media (max-width: 899px) {
@@ -367,36 +281,15 @@
       max-width: 80px;
     }
   }
-  /* The title keeps the room: the artist and the name of the part you play give way. */
+  /* The title keeps the room: the artist gives way, and the name of the part you play (PartYouPlay). */
   @media (max-width: 767px) {
-    h1 .artist,
-    .track {
+    h1 .artist {
       display: none;
-    }
-    .topbar > .part {
-      min-width: 0;
-      padding: 0 8px;
     }
   }
   @media (pointer: coarse) {
     .topbar {
       height: 60px;
     }
-  }
-  :global(.app.phone) .topbar {
-    height: 52px;
-    padding: 0 6px;
-    gap: 4px;
-  }
-  /* The artist under the title: there is no width for both. */
-  :global(.app.phone) .plain {
-    display: block;
-    height: auto;
-    line-height: 1.25;
-  }
-  :global(.app.phone) .artist {
-    display: block;
-    margin: 0;
-    font-size: 12.5px;
   }
 </style>
