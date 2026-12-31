@@ -62,9 +62,9 @@ Rank: **A** build first, **B** good value, **C** later or only if cheap. "Maps t
 | Duplicate | `copyExampleToEdit` (demos), `newSong` copy logic | no "duplicate" for imported/Claude songs; **missing, small** |
 | Song info… | `app.songInfoOpen` | only reachable in edit mode today |
 | History… | `app.openHistory` | only global action |
-| Export… (every song: own, shared, demos) | `app.openExport` | none |
-| Share as .fretline… | `app.openShare` | Share button |
-| Make shared | `shared.makeShared` | Make shared button |
+| Share (every song) | `app.openShare`: one window with the band, a file and other apps | none |
+| Copy invite link (a band's song) | `shared.copyInvite` | none |
+| Export (every song: own, shared, demos) | `app.openExport`: the same window at *For another app* | none |
 | Reveal in folder | `backend.reveal` (used for exports) | **missing for songs**, Tauri only; hide on web |
 | Copy tags / Edit tags… | `app.toggleTag` is filter only | **missing**: no per-song tag editing UI at all |
 | Remove | `app.removeSong` (+ Undo toast) | × button |
@@ -75,7 +75,7 @@ Right-click on a tag chip: Remove filter, Only this tag.
 
 #### 2. Shared songs and projects (B) — `Library.svelte`, `shared/shared.svelte.ts`
 
-Rows: Open, Notes (`shared.showNotes`), Invite (`shared.invite`), Copy to my library (`shared.copy`), History / Restore (`HistoryDialog`), Leave (`shared.leave`, keep the inline Yes/No since it is irreversible). The shared group header: Join…, Refresh. Members list in the share dialog: Remove member (owner only). Gap: none beyond entry points. Docs/22 plans more (merge, projects); add items there as they land.
+Rows: Open, Notes (`shared.showNotes`), Copy invite link (`shared.copyInvite`), Copy to my library (`shared.copy`), History / Restore (`HistoryDialog`), Leave (`shared.leave`, keep the inline Yes/No since it is irreversible). The shared group header: Join…, Refresh. Members under *Who can edit* in the Share window: Remove member (owner only). Gap: none beyond entry points. Docs/22 plans more (merge, projects); add items there as they land.
 
 #### 3. Tab/staff view, bars and notes (A) — `ScoreView.svelte`, `editor/`, `song-core/src/edit`
 

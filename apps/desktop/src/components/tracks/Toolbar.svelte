@@ -66,7 +66,7 @@
   {#if rec}
     <Tile
       icon={Export}
-      tip="Write every track, the backing tracks and a mix as {rec.exportExt.toUpperCase()} files{rec.canFlac ? ' (format in Settings → General)' : ''}"
+      tip="Write every track, the backing tracks and a mix as {rec.exportExt.toUpperCase()} files{rec.canFlac ? ' (format in Settings → Recording)' : ''}"
       aria-label={rec.exporting ?? 'Export mix'}
       disabled={!!rec.exporting || !rec.available}
       onclick={() => app.openRecording('export')}>Export mix</Tile

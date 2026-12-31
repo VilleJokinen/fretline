@@ -408,7 +408,7 @@ Guitar Pro (`.gp`, `.gp5`, `.gpx`…), MusicXML and `.atex` are stored as-is in 
 
 ## Exported formats
 
-**Every song exports to a standard file** (Export… on any song in the library, `Ctrl+Shift+E` for the open one): your own songs, imported files, demos and shared songs. It runs on the device, from the library or the last copy of a shared song, with no server, account or plan (`apps/desktop/src/library/exportSong.ts`; Guitar Pro and MIDI are written by alphaTab through `packages/song-core/src/export-score.ts`). A shared song that was never opened on the device has no copy to export.
+**Every song exports to a standard file** (Share → *For another app* on any song, `Ctrl+Shift+E` for the open one): your own songs, imported files, demos and shared songs. It runs on the device, from the library or the last copy of a shared song, with no server, account or plan (`apps/desktop/src/library/exportSong.ts`; Guitar Pro and MIDI are written by alphaTab through `packages/song-core/src/export-score.ts`). A shared song that was never opened on the device has no copy to export.
 
 | Format | Read | Written | Survives a round trip | Lost |
 |---|---|---|---|---|

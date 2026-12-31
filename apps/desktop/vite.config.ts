@@ -68,7 +68,7 @@ function ortAssets(): Plugin {
 
 /**
  * Third-party notices (licenses/notices.ts, docs/25-licensing.md): written to public/licenses/ for
- * Settings → About → Licences and, in Tauri builds, to src-tauri/notices/ for the installer. Runs in
+ * Settings → About and updates → Licences and, in Tauri builds, to src-tauri/notices/ for the installer. Runs in
  * a Bun subprocess because the generator uses Bun APIs. The build fails if the bundle holds an npm
  * package the notices don't cover.
  */

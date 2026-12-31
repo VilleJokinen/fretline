@@ -106,6 +106,7 @@ import {
   latestEntries,
   markOpened,
   prepare,
+  savesBundles,
   searchLibrary,
   sortEntries,
   STARTER_DEMO_ID,
@@ -174,6 +175,7 @@ import { DEMO_CANT, isProblem } from './recording/messages.ts';
 import { RecordSession } from './recording/session.svelte.ts';
 import type { BackingBackend } from './backing/backend.ts';
 import type { TracksView } from './components/tracks/tracks.svelte.ts';
+import type { SettingsLink } from './components/settings/sections.ts';
 import { newCrashSinceLastRun } from './support/diagnostics.ts';
 import { BackingSession } from './backing/session.svelte.ts';
 import { keepTakes, parseTakes, removeTake, serializeTakes, takeBytes, trackKey, type Take, type TakesFile } from './recording/takes.ts';
@@ -186,7 +188,19 @@ export interface ToastAction {
   dismiss?: () => void;
 }
 
-/** One track's takes in the Share dialog. */
+/** What the Share window was opened for. */
+export interface ShareAsk {
+  /** The song. Without one it is about a band (`shared.about`), from that band's page. */
+  entry: SongEntry | null;
+  /** The way to share it that was asked for: that card has the main button. */
+  card: 'band' | 'file' | 'apps';
+  /** Go straight to starting a band with the song. */
+  start?: boolean;
+  /** What was just done, for the band's card: "“Undertow” is in Mika’s band now." */
+  done?: string;
+}
+
+/** One track's takes in the Share window. */
 export interface ShareTrack {
   key: string;
   name: string;
@@ -195,7 +209,7 @@ export interface ShareTrack {
 }
 
 /** Where the user is (docs/07#places): on a page, or in the open song. */
-export type Page = 'home' | 'songs' | 'band';
+export type Page = 'home' | 'songs' | 'band' | 'settings';
 export type Place = Page | 'song';
 
 /** Which songs All songs lists: every song, the user's own, the demos, or a band's (its room). */
@@ -437,11 +451,12 @@ export class App {
   }
   /** What fits a view, as far as it can be told before it is drawn (ScoreView). */
   fitFor: ((view: ViewMode) => number) | null = null;
-  settingsOpen = $state(false);
-  /** A Settings page to show the next time Settings opens (e.g. from a toast's button). */
-  settingsPage = $state<'audio' | 'claude' | 'account' | 'help' | 'backup' | 'practice' | null>(null);
-  /** The form on Settings → Help to start in the next time it shows. */
-  helpPart = $state<'feedback' | null>(null);
+  /** The section of Settings to show next, which Settings takes from here (components/settings/view.svelte.ts). */
+  settingsPage = $state<SettingsLink | null>(null);
+  /** Settings lies over the open song, as a window. */
+  settingsWindow = $state(false);
+  /** The page Settings was opened from: Back goes there, and so does what leaves the song that was opened from Settings. */
+  private beforeSettings: Page = 'home';
   helpOpen = $state(false);
   paletteOpen = $state(false);
   /** Typed after Ctrl+K while the command palette was still loading: it starts with it. */
@@ -518,7 +533,7 @@ export class App {
   readonly backup: BackupSession | null;
   /** The Pro launch switch (docs/31). A field, not the constant, so tests can turn it on and off. */
   proGating = $state(PRO_GATING_ENABLED);
-  /** The locked feature whose upgrade prompt is open. */
+  /** The locked feature whose Pro window is open. */
   upgradeFor = $state<ProFeature | null>(null);
 
   /** True when Pro features are locked for this user: gating is on and the account has no Pro. */
@@ -526,7 +541,7 @@ export class App {
     return proLocked(this.proGating, this.account.pro);
   }
 
-  /** True if `feature` may run now; otherwise opens the upgrade prompt and returns false. */
+  /** True if `feature` may run now; otherwise opens the Pro window and returns false. */
   requirePro(feature: ProFeature): boolean {
     if (!this.proFeaturesLocked) return true;
     this.upgradeFor = feature;
@@ -675,6 +690,23 @@ export class App {
 
   // ── Places (docs/07#places) ────────────────────────────────────────────
 
+  /** Settings is open: a page beside the others, and over a song a window. */
+  get settingsOpen(): boolean {
+    return this.settingsWindow || this.place === 'settings';
+  }
+  set settingsOpen(open: boolean) {
+    if (!open) {
+      this.settingsWindow = false;
+      if (this.place === 'settings') this.go(this.beforeSettings);
+    } else if (this.place === 'song') this.settingsWindow = true;
+    else this.go('settings');
+  }
+  /** Settings, at this section. From a window: close that one first, there is only one at a time. */
+  openSettings(at: SettingsLink | null = null): void {
+    this.settingsPage = at;
+    this.settingsOpen = true;
+  }
+
   /** Go to a page. A song that is left pauses and stays loaded, as it is. Its recording is stopped first, if the user says so. */
   go(page: Page = this.page): void {
     if (this.place === 'song') {
@@ -697,6 +729,8 @@ export class App {
       if (this.toast && this.toast === this.yieldingToast) this.dismissToast();
     }
     this.toPlay = null;
+    if (page === 'settings' && this.page !== 'settings') this.beforeSettings = this.page;
+    this.settingsWindow = false;
     // The band may have been left meanwhile.
     this.page = page === 'band' && !this.shared.rooms.some((b) => b.room === this.bandRoom) ? 'home' : page;
     this.place = this.page;
@@ -782,6 +816,7 @@ export class App {
   /** Go to the open song, or to the one that is on its way. */
   showSong(): void {
     if (this.place === 'song') return;
+    if (this.page === 'settings') this.page = this.beforeSettings;
     this.place = 'song';
     if (this.editing && !this.panel) this.showDetails();
     if (this.mode === 'tracks') {
@@ -1903,6 +1938,12 @@ export class App {
     if (await this.copyExample(title, song, false)) this.notify('Here’s a copy that can hold recordings. Press Record when you’re ready.');
   }
 
+  /** Share on an example song: a copy in the library can be shared. */
+  async copyDemoToShare(demo: SongEntry, card: ShareAsk['card']): Promise<void> {
+    if ((await this.goToSong(demo)) && this.songData && (await this.copyExample(demo.title, this.songData, false)))
+      this.openShare(this.current, { card });
+  }
+
   /** Progress on an example song: a copy in the library keeps its practice. */
   async copyExampleToKeep(): Promise<void> {
     const demo = this.current;
@@ -2029,15 +2070,23 @@ export class App {
     this.historyOpen = true;
   }
 
+  /** One of `revisions` as a song, for the history to compare. */
+  async songAtRevision(r: Revision): Promise<Song | undefined> {
+    const cur = this.current;
+    if (!cur) return undefined;
+    const data = r.current ? (await this.library.read(cur.id))?.data : await this.library.readRevision!(cur.id, r.revision);
+    return data === undefined ? undefined : songOf(prepare('json', data));
+  }
+
   /** Make an earlier revision the newest one (a new revision, so the restore itself can be undone). */
-  async restoreRevision(revision: number): Promise<void> {
+  async restoreRevision(revision: number): Promise<boolean> {
     const cur = this.current;
     const lib = this.library;
-    if (!cur || !lib.readRevision || !lib.saveSong) return;
+    if (!cur || !lib.readRevision || !lib.saveSong) return false;
     try {
       await this.flushSave();
       const old = songOf(prepare('json', await lib.readRevision(cur.id, revision)));
-      if (!old) throw new Error(`revision ${revision} isn’t a valid song`);
+      if (!old) throw new Error(`version ${revision} isn’t a valid song`);
       const base = await this.storedRevision(cur.id);
       if (base === null) throw new Error('the song is no longer in the library');
       this.markOwnWrite(cur.id);
@@ -2059,9 +2108,11 @@ export class App {
         await this.refreshLibrary();
         await this.open(this.entries.find((e) => e.id === cur.id) ?? cur, false);
       }
-      this.notify(`Restored revision ${revision}.`);
+      this.notify(`Restored version ${revision}.`);
+      return true;
     } catch (e) {
-      this.notify(`Couldn’t restore revision ${revision}: ${(e as Error).message}`);
+      this.notify(`Couldn’t restore version ${revision}: ${(e as Error).message}`);
+      return false;
     }
   }
   private pendingBar: number | null = null;
@@ -2176,11 +2227,11 @@ export class App {
 
   // ── Share (song bundles, docs/09#song-bundles) ────────────────────────
 
-  /** Song the Share dialog is open for. */
-  shareEntry = $state<SongEntry | null>(null);
-  /** The song's takes, grouped by track, for the dialog; null while loading or if it has none. */
+  /** What the Share window (components/share) is about, or null while it is closed. */
+  share = $state.raw<ShareAsk | null>(null);
+  /** The song's takes, grouped by track; empty while loading or if it has none. */
   shareTakes = $state<ShareTrack[]>([]);
-  /** Take ids ticked in the dialog. By default the active take of each track. */
+  /** Take ids that go into the file. By default the active take of each track. */
   shareChosen = $state<Set<string>>(new Set());
   shareBusy = $state(false);
   /** The song's backing clips (docs/26), or null when it has none. */
@@ -2188,7 +2239,7 @@ export class App {
   /** Whether the bundle carries the backing audio. On by default. */
   shareWithBacking = $state(true);
 
-  /** Number and size of the ticked takes, for the dialog. */
+  /** Number and size of the ticked takes. */
   get shareSummary(): { count: number; bytes: number; total: number } {
     let count = 0;
     let bytes = 0;
@@ -2219,18 +2270,31 @@ export class App {
     this.shareChosen = next;
   }
 
-  async openShare(entry: SongEntry): Promise<void> {
-    if (entry.source !== 'imported' || !(this.library.saveBundle || this.library.shareBundle)) return;
-    this.shareEntry = entry;
+  /** Open the Share window for a song: any song, each way to share it says what it needs first. */
+  openShare(entry: SongEntry | null = this.current, ask: Omit<ShareAsk, 'entry'> = { card: 'band' }): void {
+    if (!entry) return this.notify('Open a song first, then share it.');
+    this.shared.asked(entry.id);
+    this.share = { ...ask, entry };
     this.shareTakes = [];
     this.shareChosen = new Set();
     this.shareBacking = null;
     this.shareWithBacking = true;
+    if (entry.source === 'imported') void this.readForShare(entry);
+  }
+
+  /** Whether a song can be saved as one file here. */
+  get canSaveBundle(): boolean {
+    return savesBundles(this.library);
+  }
+
+  /** The takes and backing audio that can go into the file, with their sizes. */
+  private async readForShare(entry: SongEntry): Promise<void> {
+    const stale = () => this.share?.entry?.id !== entry.id;
     void this.readBacking(entry.id).then((clips) => {
-      if (clips?.clips.length && this.shareEntry?.id === entry.id) this.shareBacking = { clips, bytes: clipsBytes(clips) };
+      if (clips?.clips.length && !stale()) this.shareBacking = { clips, bytes: clipsBytes(clips) };
     });
     const takes = await this.readTakes(entry.id).catch(() => null);
-    if (!takes || this.shareEntry?.id !== entry.id) return;
+    if (!takes || stale()) return;
     const sizes = await this.recorderBackend?.sizes?.(entry.id).catch(() => null);
     const names = await this.trackNames(entry);
     const tracks: ShareTrack[] = Object.entries(takes.tracks).map(([key, tt]) => ({
@@ -2239,12 +2303,12 @@ export class App {
       active: tt.active,
       takes: tt.takes.map((take) => ({ take, bytes: sizes?.[take.file] ?? takeBytes(take) })),
     }));
-    if (this.shareEntry?.id !== entry.id) return;
+    if (stale()) return;
     this.shareTakes = tracks;
     this.shareSelect('active');
   }
 
-  /** Track keys → names, for the dialog. Empty when the song's tracks aren't at hand. */
+  /** Track keys → names. Empty when the song's tracks aren't at hand. */
   private async trackNames(entry: SongEntry): Promise<Map<string, string>> {
     const out = new Map<string, string>();
     try {
@@ -2257,7 +2321,7 @@ export class App {
         tracks.forEach((t, i) => t.name && out.set(trackKey(t.id, i), t.name));
       }
     } catch {
-      /* the dialog falls back to "Track N" */
+      /* the window falls back to "Track N" */
     }
     return out;
   }
@@ -2273,12 +2337,12 @@ export class App {
   }
 
   /**
-   * Save the Share dialog's song, with the ticked takes, to the export folder (a download in the
+   * Save the Share window's song, with the ticked takes, to the export folder (a download in the
    * browser). The desktop app has the Rust side stream the zip from the files on disk; the takes'
    * audio never passes through the webview, and a failure is a message, not a crash.
    */
   async shareSong(): Promise<void> {
-    const entry = this.shareEntry;
+    const entry = this.share?.entry;
     if (!entry || this.shareBusy) return;
     this.shareBusy = true;
     try {
@@ -2314,14 +2378,14 @@ export class App {
         where = await this.library.saveBundle!(bundleFileName(entry.title), built.bytes, this.settings.recording.exportFolder);
         count = built.takes;
       }
-      this.shareEntry = null;
+      this.share = null;
       const n = clips?.clips.length ?? 0;
       const what =
         (count ? `with ${count === 1 ? '1 take' : `${count} takes`}` : 'without takes') +
         (n ? ` and ${n === 1 ? '1 backing track' : `${n} backing tracks`}` : '');
       const backend = this.recorderBackend;
       this.notify(
-        `Shared ${entry.title} ${what}: ${where}`,
+        `Saved ${entry.title} ${what}: ${where}`,
         // A path means a folder to show; the browser build downloads and returns just the name.
         /[\\/]/.test(where) && backend ? { label: 'Show', run: () => void backend.reveal(where).catch(() => {}) } : undefined,
       );
@@ -2335,19 +2399,17 @@ export class App {
   /** The song whose tags are being edited (components/TagsDialog.svelte). */
   tagsEntry = $state.raw<SongEntry | null>(null);
 
-  /** The song the Export dialog is for (components/ExportDialog.svelte). */
-  exportEntry = $state<SongEntry | null>(null);
   exportBusy = $state(false);
 
-  /** Open the Export dialog. Any song can be exported: your own, shared ones and demos, whatever the plan. */
+  /** Open the Share window at "For another app". Any song can be exported: your own, shared ones and demos, whatever the plan. */
   openExport(entry: SongEntry | null = this.current): void {
     if (!entry) return this.notify('Open a song first, then export it.');
-    if (this.library.saveExport) this.exportEntry = entry;
+    if (this.library.saveExport) this.openShare(entry, { card: 'apps' });
   }
 
-  /** Write the Export dialog's song to the export folder (a download in the browser). */
+  /** Write the Share window's song as another program's file to the export folder (a download in the browser). */
   async exportSong(kind: ExportKind): Promise<void> {
-    const entry = this.exportEntry;
+    const entry = this.share?.entry;
     if (!entry || this.exportBusy || !this.library.saveExport) return;
     this.exportBusy = true;
     try {
@@ -2361,10 +2423,10 @@ export class App {
       const { buildSongExport } = await import('./library/exportSong.ts');
       const out = await buildSongExport(entry, stored.data, kind);
       const where = await this.library.saveExport(out.fileName, out.bytes, this.settings.recording.exportFolder);
-      this.exportEntry = null;
+      this.share = null;
       const backend = this.recorderBackend;
       this.notify(
-        `Exported ${entry.title}: ${where}.${out.warnings.length ? ` ${out.warnings.join('. ')}.` : ''}`,
+        `Saved ${entry.title}: ${where}.${out.warnings.length ? ` ${out.warnings.join('. ')}.` : ''}`,
         /[\\/]/.test(where) && backend ? { label: 'Show', run: () => void backend.reveal(where).catch(() => {}) } : undefined,
       );
     } catch (e) {
@@ -2776,7 +2838,7 @@ export class App {
     const ed = this.editor;
     if (!ed) return;
     if (!this.settings.display.harmonize) {
-      this.notify('Harmonize is experimental: turn it on in Settings, General, Experimental.');
+      this.notify('Harmonize is experimental: turn it on in Settings → Advanced.');
       return;
     }
     const t = ed.song.tracks.find((x) => x.id === ed.caret.trackId);
@@ -2950,7 +3012,7 @@ export class App {
   }
 
   grade(grade: 'good' | 'bad'): void {
-    if (!this.settings.practice.grading) return this.notify('Grading is off (Settings → Practice).');
+    if (!this.settings.practice.grading) return this.notify('Asking after each pass is off (Settings → Practice).');
     const done = this.recorder.grade(grade);
     if (!done) return this.notify('No loop pass to grade yet.');
     this.gradedVersion++;
@@ -3595,11 +3657,9 @@ export class App {
     this.viewSave?.();
   }
 
-  /** Settings → Help: Report a problem, or the feedback form (docs/30). */
+  /** Settings → About and updates: Report a problem, or the feedback form (docs/30). */
   openHelp(part: 'feedback' | null = null): void {
-    this.helpPart = part;
-    this.settingsPage = 'help';
-    this.settingsOpen = true;
+    this.openSettings(part ? 'about/feedback' : 'about/report');
   }
 
   /**
@@ -3627,10 +3687,7 @@ export class App {
       this.store.set('claudeOutdatedWarned', key);
       this.notify(outdatedAdvice(c, info.appVersion), {
         label: 'Open Settings',
-        run: () => {
-          this.settingsPage = 'claude';
-          this.settingsOpen = true;
-        },
+        run: () => this.openSettings('claude'),
       });
     } catch (e) {
       console.error('checking the Claude connection version failed', e);
@@ -3866,8 +3923,7 @@ export class App {
         return;
       case 'newSong':
         if (this.smallScreen) return this.notify(SMALL_SCREEN_EDIT);
-        if (!this.settings.display.tabEditor)
-          return this.notify('Turn on the tab editor in Settings → General → Editor to write new songs.');
+        if (!this.settings.display.tabEditor) return this.notify('Turn on the tab editor in Settings → Advanced to write new songs.');
         this.newSongOpen = true;
         return;
     }
@@ -4863,7 +4919,7 @@ export class App {
     } else if (state === 'gone') this.notify(why ?? 'This song is no longer shared with you.');
   }
 
-  /** After Make shared: the library copy goes to the trash and the shared one opens. */
+  /** After sharing it with a band: the library copy goes to the trash and the shared one opens. */
   async moveToShared(entry: SongEntry, sharedId: string): Promise<void> {
     if (this.editing) await this.exitEdit(false);
     if (this.saving) await this.flushSave();

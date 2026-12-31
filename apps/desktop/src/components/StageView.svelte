@@ -430,6 +430,7 @@
       display: none;
     }
     .size button {
+      min-width: 44px;
       height: 44px;
     }
     .leave {
@@ -556,9 +557,6 @@
     }
     .start {
       gap: 2px;
-    }
-    .start :global(.back) {
-      width: 40px;
     }
     .leave {
       padding: 0 8px;

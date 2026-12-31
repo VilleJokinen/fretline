@@ -7,14 +7,15 @@
   import { partVar } from '../../theme/partColor.ts';
   import { menuButton } from '../../menus/contextMenu.svelte.ts';
   import { bandMenu } from '../../menus/band.ts';
+  import type { MenuItem } from '../../menus/menu.ts';
   import GearSix from '../../ui/icons/GearSix.svelte';
   import House from '../../ui/icons/House.svelte';
   import MusicNotes from '../../ui/icons/MusicNotes.svelte';
   import Plus from '../../ui/icons/Plus.svelte';
   import Question from '../../ui/icons/Question.svelte';
 
-  /** `onpick`: something here was chosen (the sheet closes). */
-  let { app, onpick }: { app: App; onpick?: () => void } = $props();
+  /** `onpick`: something here was chosen (the sheet closes). `help`: what Help has, as lines of the sheet. */
+  let { app, onpick, help }: { app: App; onpick?: () => void; help?: MenuItem[] } = $props();
 
   const band = $derived(app.band?.room);
   const pick = (run: () => void) => () => {
@@ -65,8 +66,24 @@
     <button class="ghost" {@attach menuButton(app.contextMenu, 'Start or join a band', bandItems)}><Plus size={17} /><span>Start or join a band</span></button>
   {/if}
   <span class="gap"></span>
-  <button class="ghost" onclick={pick(() => (app.settingsOpen = true))}><GearSix size={19} /><span>Settings</span></button>
-  <button class="ghost" onclick={pick(() => app.openHelp())}><Question size={19} /><span>Help</span></button>
+  <button
+    class="ghost"
+    class:here={app.page === 'settings'}
+    aria-current={app.page === 'settings' ? 'page' : undefined}
+    onclick={pick(() => (app.settingsOpen = true))}><GearSix size={19} on={app.page === 'settings'} /><span>Settings</span></button
+  >
+  {#if help}
+    <h2 id="sheet-help">Help</h2>
+    <div class="bands" role="group" aria-labelledby="sheet-help">
+      {#each help as item, i (i)}
+        {#if item.kind === 'action'}
+          <button class="ghost" onclick={pick(() => item.run())}><Question size={19} /><span>{item.label}</span></button>
+        {/if}
+      {/each}
+    </div>
+  {:else}
+    <button class="ghost" {@attach menuButton(app.contextMenu, 'Help', (m) => m.helpMenu(app))}><Question size={19} /><span>Help</span></button>
+  {/if}
 </nav>
 
 <style>

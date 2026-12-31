@@ -88,14 +88,10 @@
   /** Ink for what this place is about now; on a page the main button is the page's own. */
   const main = $derived(song ? 'main' : 'quiet');
 
-  function openSettings(page: 'backup' | 'account') {
-    app.settingsPage = page;
-    app.settingsOpen = true;
-  }
   function renew() {
     const id = app.account.accountId;
     if (id) void app.account.openPage(checkoutUrl('bands', id));
-    else openSettings('account');
+    else app.openSettings('account');
   }
   const copy = () => sh.conn && void sh.copy(sh.conn.shared.id);
 
@@ -182,7 +178,7 @@
       {app.account.status === 'signedIn' ? '' : 'Signing in may let you back in.'}
       {#snippet actions()}
         {#if song}<Button kind={app.account.status === 'signedIn' ? 'quiet' : 'plain'} size="small" onclick={copy}>Make a copy</Button>{/if}
-        {#if app.account.status !== 'signedIn'}<Button kind={main} size="small" onclick={() => openSettings('account')}>Sign in</Button>{/if}
+        {#if app.account.status !== 'signedIn'}<Button kind={main} size="small" onclick={() => app.openSettings('account')}>Sign in</Button>{/if}
       {/snippet}
     </NoticeLine>
   {:else if kind === 'quota'}
@@ -220,7 +216,7 @@
     <NoticeLine title="Cloud backup is on" icon={Info} data-notice="cloud" data-testid="cloud-backup-notice">
       Copies of your own songs are kept in your account. You can turn it off in Settings.
       {#snippet actions()}
-        <Button kind="plain" size="small" onclick={() => (app.cloudBackup.dismissTold(), openSettings('account'))}>Backup settings</Button>
+        <Button kind="plain" size="small" onclick={() => (app.cloudBackup.dismissTold(), app.openSettings('backup'))}>Backup settings</Button>
         <Button size="small" onclick={() => app.cloudBackup.dismissTold()}>Got it</Button>
       {/snippet}
     </NoticeLine>
@@ -234,7 +230,7 @@
     >
       {backup.notice === 'warn' ? 'Clearing its browsing data deletes them.' : 'Some have changed since the last backup, and they are kept only in this browser.'}
       {#snippet actions()}
-        <Button kind="plain" size="small" onclick={() => openSettings('backup')}>More</Button>
+        <Button kind="plain" size="small" onclick={() => app.openSettings('backup')}>More</Button>
         <Button kind="plain" size="small" onclick={() => backup.dismiss()}>{backup.notice === 'warn' ? 'Got it' : 'Later'}</Button>
         <Button size="small" busy={backup.busy === 'backup'} busyWord="Backing up" onclick={() => void backup.backupAll()}>Back up</Button>
       {/snippet}

@@ -15,7 +15,7 @@
 </div>
 <p class="dim-small">
   What isn’t muted: the take that plays or the synth part of each track, and your audio files. Every file starts at the song’s start and has the
-  same length, so they line up in other programs. 48 kHz, 24 bits{rec.canFlac ? '; Settings, General has WAV and FLAC' : ''}.
+  same length, so they line up in other programs. 48 kHz, 24 bits{rec.canFlac ? '; Settings, Recording has WAV and FLAC' : ''}.
 </p>
 <div class="row">
   <Button

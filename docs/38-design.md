@@ -138,6 +138,8 @@ All in `src/ui/`. A screen puts these together and adds only layout. If a screen
 | Checkbox | | Part of a form that ends in a button |
 | Slider | 4 px line, 16 px knob, number to its right | Volume, reverb, zoom. Double-click goes back to normal. |
 | Field, select | `frame` fill, `field` edge | Typing, long lists of choices |
+| Number field | A number between − and + | Speed, bars, semitones |
+| Name over a control | A field's name, over a choice bar or a number | So that they line up with the fields beside them |
 | Tag | Part colour, 18 high | Naming a song part inside text |
 | Flag | Part colour, 22 high at 112 % zoom, growing and shrinking with the score | Naming a song part on the tab |
 | Mini map | 16 high blocks | A song's shape in a list |
@@ -156,7 +158,7 @@ All in `src/ui/`. A screen puts these together and adds only layout. If a screen
 
 A side panel is 344 wide, 316 in Edit and Tracks. Only one at a time. A window never opens a second window: it changes its content.
 
-**A window** has no edge, and a `scrim` (black at 50 %) behind it. The heading and the buttons stay while the content scrolls. The main button is at the bottom right, with Cancel or Not now as a plain button beside it. It has a × only when it has no buttons at the bottom. The focus goes to the first control, or to the field or button that most people came for, and back to what opened the window when it closes. The command palette and Settings have the same surface, with a layout of their own. On a phone the player's menu and the takes lie at the bottom edge and close with a tap above them too.
+**A window** has no edge, and a `scrim` (black at 50 %) behind it. The heading and the buttons stay while the content scrolls. At 1440 × 900 nothing scrolls, except the shortcuts and the licences, and a list that grows with the song (History with many versions, Harmonize's chords, the tracks of a large song): that may scroll inside. The main button is at the bottom right, with Cancel or Not now as a plain button beside it. It has a × only when it has no buttons at the bottom. The focus goes to the first control, or to the field or button that most people came for, and back to what opened the window when it closes. When the control that has it goes away, it goes to the nearest field, or to what only moves about in the window (Done, Back, Close, marked `data-moves`), or else to the heading, never to one that acts (`keepFocus`, in every window). A held Enter or Space presses once. Esc goes one step back wherever the focus is. The command palette and Settings have the same surface, with a layout of their own. On a phone the player's menu and the takes lie at the bottom edge and close with a tap above them too.
 
 **One chosen among several** (a sound, a file type, an input) is on: `key2` fill and ink text, no edge.
 

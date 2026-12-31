@@ -48,7 +48,7 @@
 </script>
 
 <span class="number" style:width="{width}px">
-  {#if steps}<button type="button" class="ghost" aria-label="{label}: one less" disabled={disabled || value <= min} onclick={() => set(value - step)}><Minus size={13} /></button>{/if}
+  {#if steps}<button type="button" class="ghost" data-held aria-label="{label}: one less" disabled={disabled || value <= min} onclick={() => set(value - step)}><Minus size={13} /></button>{/if}
   <input
     {...rest}
     type="text"
@@ -72,7 +72,7 @@
       else set(value + by * step);
     }}
   />
-  {#if steps}<button type="button" class="ghost" aria-label="{label}: one more" disabled={disabled || value >= max} onclick={() => set(value + step)}><Plus size={13} /></button>{/if}
+  {#if steps}<button type="button" class="ghost" data-held aria-label="{label}: one more" disabled={disabled || value >= max} onclick={() => set(value + step)}><Plus size={13} /></button>{/if}
 </span>
 
 <style>

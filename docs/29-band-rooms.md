@@ -49,7 +49,7 @@ There is no hosted server yet, so the only rooms that exist are on Ville's test 
 
 ## 5. New device
 
-After signing in, the app asks `GET /api/account/rooms` (from the D1 index), then for each room `POST /api/rooms/:room/device` with the session. The room finds the member with that account and issues a new device key; the app adds the room's songs to the Shared songs group, exactly as a join does. This runs automatically after sign-in, and on demand from Settings → Account → "Get my shared songs".
+After signing in, the app asks `GET /api/account/rooms` (from the D1 index), then for each room `POST /api/rooms/:room/device` with the session. The room finds the member with that account and issues a new device key; the app adds the room's songs to the Shared songs group, exactly as a join does. This runs automatically after sign-in, and on demand from Settings → Bands → "Get my shared songs".
 
 A member who was removed is no longer in the index and gets nothing. A room that has been deleted is dropped from the index.
 
@@ -131,12 +131,12 @@ Over a limit: `429` with a plain message. Rooms keep their existing limits (32 m
 
 **As built, where it differs from the plan above**
 
-- Start a band (Make shared): a dialog explains sharing first, then shows each need in order (a name the band sees, signing in with the email-code form inside the dialog, Bands with its price), and only then makes the room. The Bands step shows when the server answers 402, or when this build can check the account's certificate and it has no Bands; a certificate it can't check (dev server, newer key) blocks nothing. "I have Bands, check again" fetches the certificate (Restore purchase).
+- Start a band: a walk inside the Share window (`components/share/`). It explains sharing first, then takes one need at a time and only those that are missing (a name the band sees, signing in with the email-code form, Bands with its price), with a way back, and only then makes the room. With a band already there it asks first which band gets the song. When it is done the window shows the song's invite link. The Bands step shows when the server answers 402, or when this build can check the account's certificate and it has no Bands; a certificate it can't check (dev server, newer key) blocks nothing. "I have Bands, check again" fetches the certificate (Restore purchase).
 - Join: signed out, the Join dialog has the email-code sign-in form inside it (no trip to Settings). Invite links also carry the sender's name (`n`) and the song's title (`t`) in the fragment, so the dialog says "Ville invited you to “Song”"; the server never sees them, and links without them still work. A bandmate with no name set is asked for one there.
 - States in words: a [notice](07-rendering-and-ui.md#notices) over the open shared song, and on the band's page, says when it is offline or reconnecting (with Try now; it reconnects at once when the browser reports the network back), read-only (Renew Bands for the owner, Make a copy for all), listen-only, shut out on this device (Sign in), or the band's recordings are full (a take upload answered 507).
-- Invite dialog: Copy link, a ready-made message for the group chat, Email it (mailto) and the system share sheet where the browser has one.
+- The invite link is on the *With your band* card of the Share window: Copy invite link, a ready-made message for the group chat, Email it (mailto) and the system share sheet where the browser has one. *Who can edit* has the members, the open links and the use of recordings; from a band's page the same opens as *Members and links*. What stands in the way (offline, listen-only, Bands has ended, shut out) is said on the card with the button that helps, and the other cards go on working (`ways.ts`).
 - A band has a page ([07](07-rendering-and-ui.md#a-band)). The name given to it there stays on that device: the server knows none.
 - Listing open invites is `POST /api/rooms/:room/invites/list` (the device key goes in the body, like the members list).
-- After signing in (and from "Get my shared songs" in Settings → Account) the app ties this device's existing rooms to the account and gets a key for each of the account's rooms it doesn't have yet.
+- After signing in (and from "Get my shared songs" in Settings → Bands) the app ties this device's existing rooms to the account and gets a key for each of the account's rooms it doesn't have yet.
 - When the server shuts a device out, a signed-in app first asks for a new key (so signing out everywhere doesn't cost anyone their songs); only when the account is no longer a member does the last copy become a personal song, titled "… (from shared)". A signed-out app whose key was revoked keeps the song and asks the user to sign in.
 - MCP edits need no change: they go through the app's open shared song as before, stamped with this device's member id.

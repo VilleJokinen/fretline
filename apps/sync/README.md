@@ -441,7 +441,7 @@ Recordings are the one cost that grows with use (R2, about $0.015 per GB-month),
 | `HISTORY_DAYS` | 90 | Edit history kept per song (see Upkeep). |
 
 - One band gets more room by hand: `bunx wrangler@4.173.1 d1 execute fretline-accounts-production --env production --remote --command "INSERT OR REPLACE INTO quotas (account, takes_bytes) VALUES ('<account id>', 50000000000)"`.
-- Full: the upload answers `507 "Your band has used its 10 GB for recordings. Delete some old takes to share new ones."`, which the app shows on the take. The Share link dialog shows the band's use from `POST …/usage`, and warns from 90 %.
+- Full: the upload answers `507 "Your band has used its 10 GB for recordings. Delete some old takes to share new ones."`, which the app shows on the take. *Who can edit* in the Share window shows the band's use from `POST …/usage`, and warns from 90 %.
 - How it is counted: each room reports its takes' bytes (`X-Room-Bytes`) on every take change; the Worker keeps them in `rooms.bytes` in D1 and, on an upload, tells the room how much of the band's quota the other rooms leave it (`X-Takes-Quota`, `X-Takes-Room-Max`, set only by the Worker). Two uploads at the same moment to different rooms can go over by at most one take each.
 - Rate limits on top of docs/29's: 300 take uploads a day per room, 300 old versions an hour per room (each replays the log). Accounts only.
 

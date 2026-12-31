@@ -498,10 +498,11 @@ async function inBand(page: Page) {
       const bar = (i) => a.songData.sections[0].bars[i].id;
       sh.carets = { mika: { barId: bar(1), trackId: a.songData.tracks[0].id, unit: 0, string: 1 } };
       const now = Date.now();
+      // Joni's is from noon yesterday, whatever the time is now.
       sh.notes = [
         { id: 'n2', bar: bar(1), text: 'Let it ring', by: 'mika', at: now - 3 * 3600e3 },
         { id: 'n1', bar: bar(0), text: 'Softer here', by: 'me', at: now - 60e3 },
-        { id: 'n0', bar: bar(0), text: 'Tune down', by: 'joni', at: now - 30 * 3600e3, resolved: { by: 'me', at: now - 7200e3 } },
+        { id: 'n0', bar: bar(0), text: 'Tune down', by: 'joni', at: new Date().setHours(-12, 0, 0, 0), resolved: { by: 'me', at: now - 7200e3 } },
       ];
       sh.takes = [];
       sh.loadActivity = async () => {};

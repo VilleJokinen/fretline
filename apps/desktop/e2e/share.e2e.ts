@@ -80,18 +80,23 @@ async function songWithTake(page: Page) {
 
 async function share(page: Page, includeTakes: boolean): Promise<Buffer> {
   await songs.menu(page, 'Share E2E', 'Share');
-  await page.getByRole('menuitem', { name: 'As a file' }).click();
-  const dialog = page.getByRole('dialog', { name: /Share/ });
+  const dialog = page.locator('dialog[open]');
+  const file = dialog.getByRole('region', { name: 'As a file' });
+  await expect(file).toContainText('1 of 1 take');
+  await file.getByRole('button', { name: 'Choose what goes in' }).click();
   // The active take is ticked by default; "None" leaves it out.
   const box = dialog.getByRole('checkbox');
   await expect(box).toBeChecked();
-  await expect(dialog).toContainText('1 of 1 takes');
+  await expect(dialog).toContainText('1 of 1 take');
   if (!includeTakes) {
     await dialog.getByRole('button', { name: 'None' }).click();
     await expect(box).not.toBeChecked();
+    // Back on the card it says what goes in, and it stays chosen.
+    await dialog.getByRole('button', { name: 'Back', exact: true }).click();
+    await expect(file).toContainText('No takes · no audio');
   }
   const download = page.waitForEvent('download');
-  await dialog.getByRole('button', { name: 'Share', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
   const d = await download;
   expect(d.suggestedFilename()).toBe('Share E2E.fretline');
   await expect(dialog).toBeHidden();
@@ -110,7 +115,7 @@ test('shares a song with its take and imports it back as a new song', async ({ p
   const bundle = await share(page, true);
   expect(bundle.subarray(0, 2).toString()).toBe('PK');
   expect(bundle.includes('recordings/takes.json')).toBe(true);
-  await expect(page.locator('.toast')).toContainText('Shared Share E2E with 1 take');
+  await expect(page.locator('.toast')).toContainText('Saved Share E2E with 1 take');
 
   await songs.importFile(page, { name: 'Share E2E.fretline', mimeType: 'application/zip', buffer: bundle });
   await expect.poll(() => app(page, 'a.current?.id')).not.toBe(firstId);

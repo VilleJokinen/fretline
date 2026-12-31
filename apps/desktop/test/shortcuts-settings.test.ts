@@ -1,9 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import { formatOf, fuzzyScore, searchLibrary, type SongEntry } from '../src/library/library.ts';
 import { DEFAULT_SETTINGS, MemoryStore, mergeSettings, mergeViewState } from '../src/settings/settings.ts';
+import { ACTION_GROUPS, ACTION_LABELS } from '../src/shortcuts/names.ts';
 import {
-  ACTION_GROUPS,
-  ACTION_LABELS,
   ACTIONS,
   actionFor,
   bindingLabel,

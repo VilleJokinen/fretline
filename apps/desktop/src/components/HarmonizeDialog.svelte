@@ -1,20 +1,27 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import { analyzeChords, analyzeKeys, hasNotesIn, writtenBars, type ChordSpan, type HarmonyVoice, type Range, type SectionKey } from '@fretline/song-core';
+  import { focusNextStep } from '../platform/focus.ts';
   import type { App } from '../app.svelte.ts';
   import { barsOf, type HarmonizeRequest } from '../editor/harmonize.ts';
   import Button from '../ui/Button.svelte';
+  import ChoiceBar from '../ui/ChoiceBar.svelte';
+  import Field from '../ui/Field.svelte';
+  import Named from '../ui/Named.svelte';
+  import NumberField from '../ui/NumberField.svelte';
+  import Select from '../ui/Select.svelte';
   import Window from '../ui/Window.svelte';
 
   let { app }: { app: App } = $props();
 
   const PRESETS = [
-    { label: '3rd', interval: 3 },
-    { label: '4th', interval: 4 },
-    { label: '5th', interval: 5 },
-    { label: '6th', interval: 6 },
-    { label: 'Octave', interval: 8 },
-  ];
+    { value: 3, label: '3rd' },
+    { value: 4, label: '4th' },
+    { value: 5, label: '5th' },
+    { value: 6, label: '6th' },
+    { value: 8, label: 'Octave' },
+    { value: 'custom', label: 'Custom' },
+  ] as const;
 
   // What the dialog is about, fixed when it opens.
   let source = $state('');
@@ -117,100 +124,126 @@
   }
   const pct = (n: number) => `${Math.round(n * 100)}%`;
   const how = (k: SectionKey) => (k.source === 'inferred' ? `guessed, ${pct(k.inferred?.confidence ?? 0)} sure` : k.source === 'section' ? 'saved in the song' : 'the song’s key');
+  const targetName = $derived(song?.tracks.find((t) => t.id === target)?.name ?? '');
+
+  // Esc: one step back first.
+  let inside = $state<HTMLElement>();
+  function onkeydown(e: KeyboardEvent) {
+    if (e.key !== 'Escape' || e.defaultPrevented || step !== 'save') return;
+    e.preventDefault();
+    step = 'form';
+  }
+  let was = 'form';
+  $effect(() => {
+    if (step !== was) void focusNextStep(inside?.closest('dialog'));
+    was = step;
+  });
 </script>
 
-<Window title="Harmonize" open={app.harmonizeOpen} width={540} onclose={() => (app.harmonizeOpen = false)}>
-  {#if song && step === 'form'}
-    <p class="sub">
-      A harmony for {sourceName}, {range ? barText([bars.fromBar, bars.toBar]) : 'the whole song (nothing is selected)'}. Experimental.
-    </p>
-
-    <fieldset>
-      <legend>Interval</legend>
-      <div class="row" role="radiogroup" aria-label="Interval">
-        {#each PRESETS as p (p.interval)}
-          <button class:on={preset === p.interval} role="radio" aria-checked={preset === p.interval} onclick={() => (preset = p.interval)}>{p.label}</button>
-        {/each}
-        <button class:on={preset === 'custom'} role="radio" aria-checked={preset === 'custom'} onclick={() => (preset = 'custom')}>Custom</button>
+<Window
+  title={step === 'save' ? 'Save the key and chords in the song?' : 'Harmonize'}
+  open={app.harmonizeOpen}
+  width={560}
+  onclose={() => (app.harmonizeOpen = false)}
+  {onkeydown}
+>
+  <div class="content" bind:this={inside}>
+    {#if song && step === 'form'}
+      <p>A harmony for {sourceName}, {range ? barText([bars.fromBar, bars.toBar]) : 'the whole song: nothing is selected'}. An experiment.</p>
+      <div class="row">
+        <Named label="Interval">
+          {#snippet children(id)}<ChoiceBar labelledby={id} options={PRESETS} bind:value={preset} />{/snippet}
+        </Named>
+        <Named label="Direction">
+          {#snippet children(id)}
+            <ChoiceBar
+              labelledby={id}
+              options={[
+                { value: 'above', label: 'Above' },
+                { value: 'below', label: 'Below' },
+              ]}
+              bind:value={direction}
+            />
+          {/snippet}
+        </Named>
       </div>
       {#if preset === 'custom'}
-        <label class="inline">Semitones (parallel, ignores the key) <input type="number" min="1" max="24" bind:value={semitones} /></label>
-      {/if}
-      <div class="row" role="radiogroup" aria-label="Direction">
-        <button class:on={direction === 'above'} role="radio" aria-checked={direction === 'above'} onclick={() => (direction = 'above')}>Above</button>
-        <button class:on={direction === 'below'} role="radio" aria-checked={direction === 'below'} onclick={() => (direction = 'below')}>Below</button>
-      </div>
-      <p class="sub">The twin-guitar default is a 3rd above. A 3rd is major or minor depending on the key.</p>
-    </fieldset>
-
-    <fieldset>
-      <legend>Put it on</legend>
-      <select bind:value={target} aria-label="Target track">
-        <option value="new">New track</option>
-        {#each targets as t (t.id)}<option value={t.id}>{t.name}</option>{/each}
-      </select>
-      {#if busyBars.length}
-        <p class="warn" role="alert">{song.tracks.find((t) => t.id === target)?.name} already has notes in {barText(busyBars)}.</p>
-      {/if}
-    </fieldset>
-
-    <fieldset>
-      <legend>Key {sections.length > 1 ? 'per section' : ''}</legend>
-      {#each sections as k (k.sectionId)}
-        <label class="inline">
-          {sections.length > 1 ? k.sectionName : 'Key'}
-          <input bind:value={keyText[k.sectionId]} placeholder="Am, F#, E dorian" aria-label="Key of {k.sectionName}" />
-          <span class="how">{how(k)}</span>
-        </label>
+        <div class="line">
+          <Named label="Semitones"><NumberField label="Semitones" value={semitones} min={1} max={24} steps width={116} onchange={(n) => (semitones = n)} /></Named>
+          <p>The same distance all the way, whatever the key.</p>
+        </div>
       {:else}
-        <p class="sub">No notes to read a key from.</p>
-      {/each}
-      {#if hasKeyProblem}<p class="warn">Type a key, or put the original back.</p>{/if}
-    </fieldset>
+        <p>Twin guitars mostly play a 3rd above, major or minor as the key has it.</p>
+      {/if}
 
-    <details>
-      <summary>Chords ({chords.filter((c) => c.symbol).length} found)</summary>
-      <div class="chords">
-        {#each chords as c, i (i)}
-          <label>
-            <span class="how">bar {c.bar + 1}</span>
-            <input
-              value={chordText[i] ?? c.symbol ?? ''}
-              oninput={(e) => (chordText[i] = e.currentTarget.value)}
-              class:guess={c.source === 'inferred'}
-              aria-label="Chord in bar {c.bar + 1}"
-              maxlength="24"
-            />
-          </label>
-        {/each}
+      <div>
+        <Select label="Put it on" bind:value={target} options={[{ value: 'new', label: 'A new track' }, ...targets.map((t) => ({ value: t.id, label: t.name }))]} />
+        {#if busyBars.length}<p class="warn" role="alert">{targetName} already has notes in {barText(busyBars)}.</p>{/if}
       </div>
-      <p class="sub">Greyed chords are guesses. Fix any that are wrong; the harmony avoids clashing with them.</p>
-    </details>
 
-    <label class="check"><input type="checkbox" bind:checked={chordAware} /> Chord aware: move notes that clash with the chord to a chord tone</label>
-    <label class="check"><input type="checkbox" bind:checked={keepPedalTones} /> Keep pedal tones: repeat a low riff note as it is</label>
-  {:else if song && step === 'save'}
-    <p>You changed the key or chords. Save them in the song?</p>
-    <p class="sub">
-      Saved keys and chords stay with the song (and Claude reads them). Otherwise they only steer this harmony.
-    </p>
-  {/if}
+      <fieldset>
+        <legend>{sections.length > 1 ? 'Key of each part' : 'Key'}</legend>
+        <div class="keys" class:one={sections.length < 2}>
+          {#each sections as k (k.sectionId)}
+            <label>
+              {#if sections.length > 1}<span class="part">{k.sectionName}</span>{/if}
+              <input type="text" autocomplete="off" bind:value={keyText[k.sectionId]} placeholder="Am, F#, E dorian" aria-label="Key of {k.sectionName}" />
+              <span class="how">{how(k)}</span>
+            </label>
+          {:else}
+            <p>No notes to read a key from.</p>
+          {/each}
+        </div>
+        {#if hasKeyProblem}<p class="warn" role="alert">Type a key, or put the one that was there back.</p>{/if}
+      </fieldset>
+
+      {#if chords.length}
+        <details>
+          <summary>Chords, {chords.filter((c) => c.symbol).length} found</summary>
+          <div class="chords">
+            {#each chords as c, i (i)}
+              <label>
+                <span class="how">bar {c.bar + 1}</span>
+                <input
+                  type="text"
+                  autocomplete="off"
+                  value={chordText[i] ?? c.symbol ?? ''}
+                  oninput={(e) => (chordText[i] = e.currentTarget.value)}
+                  class:guess={c.source === 'inferred'}
+                  aria-label="Chord in bar {c.bar + 1}"
+                  maxlength="24"
+                />
+              </label>
+            {/each}
+          </div>
+          <p>Grey chords are guesses. Correct those that are wrong: the harmony keeps clear of them.</p>
+        </details>
+      {/if}
+
+      <div class="checks">
+        <label><input type="checkbox" bind:checked={chordAware} /><span><strong>Follow the chords</strong><span class="how">A note that clashes moves to a note of the chord.</span></span></label>
+        <label><input type="checkbox" bind:checked={keepPedalTones} /><span><strong>Keep pedal tones</strong><span class="how">A low note the riff keeps coming back to stays as it is.</span></span></label>
+      </div>
+    {:else if song && step === 'save'}
+      <p>You changed them. Saved, they stay with the song, and Claude reads them too. Otherwise they are for this harmony only.</p>
+    {/if}
+  </div>
   {#snippet buttons()}
     {#if step === 'form'}
-      <Button kind="plain" onclick={() => (app.harmonizeOpen = false)}>Cancel</Button>
+      <Button data-moves kind="plain" onclick={() => (app.harmonizeOpen = false)}>Cancel</Button>
       <Button
         disabled={busy || hasKeyProblem}
         title="Write the harmony with the app's own rules, then copy a prompt that asks Claude to refine it"
         onclick={() => void go(false, true).catch(() => {})}>Refine with Claude</Button
       >
       {#if busyBars.length}
-        <Button disabled={busy || hasKeyProblem} onclick={() => void go(true, false)}>Use a new track instead</Button>
+        <Button disabled={busy || hasKeyProblem} onclick={() => void go(true, false)}>New track instead</Button>
         <Button kind="main" disabled={busy || hasKeyProblem} onclick={() => void go(false, false)}>Overwrite</Button>
       {:else}
         <Button kind="main" disabled={busy || hasKeyProblem} onclick={() => void go(false, false)}>Harmonize</Button>
       {/if}
     {:else}
-      <Button kind="plain" onclick={() => (step = 'form')}>Back</Button>
+      <Button data-moves kind="plain" onclick={() => (step = 'form')}>Back</Button>
       <Button disabled={busy} onclick={() => void go(pending!.newTrack, pending!.refine, false)}>This harmony only</Button>
       <Button kind="main" disabled={busy} onclick={() => void go(pending!.newTrack, pending!.refine, true)}>Save in the song</Button>
     {/if}
@@ -218,75 +251,115 @@
 </Window>
 
 <style>
-  .sub,
-  .how {
-    margin: 4px 0;
+  .content {
+    display: grid;
+    gap: 14px;
+  }
+  p {
+    margin: 0;
     color: var(--dim);
-    font-size: 13px;
+    font-size: 13.5px;
+  }
+  .how {
+    color: var(--dim);
+    font-size: 12.5px;
   }
   .warn {
-    margin: 6px 0 0;
-    font-size: 13px;
+    margin-top: 6px;
     color: var(--ink);
-  }
-  fieldset {
-    margin: 10px 0 0;
-    padding: 8px 0;
-    border: 0;
-  }
-  legend {
-    padding: 0 4px;
-    font-size: 12px;
-    color: var(--dim);
   }
   .row {
     display: flex;
     flex-wrap: wrap;
-    gap: 6px;
-    margin: 4px 0;
+    gap: 14px 16px;
   }
-  button.on,
-  button.on:hover:not(:disabled) {
-    background: var(--ink);
-    color: var(--on-ink);
-  }
-  label.inline {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    margin: 4px 0;
-    font-size: 13px;
-  }
-  label.inline input {
-    width: 11em;
-  }
-  label.check {
-    display: flex;
-    gap: 8px;
-    margin-top: 10px;
-    font-size: 13px;
-  }
-  details {
-    margin-top: 10px;
-    font-size: 13px;
-  }
-  .chords {
+  .line {
     display: flex;
     flex-wrap: wrap;
-    gap: 6px 10px;
-    max-height: 160px;
+    align-items: end;
+    gap: 6px 14px;
+  }
+  .line p {
+    line-height: 36px;
+  }
+  fieldset {
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+  legend {
+    padding: 0 0 4px;
+    font-weight: 600;
+  }
+  .keys {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(236px, 1fr));
+    gap: 6px 18px;
+  }
+  .keys label {
+    display: grid;
+    grid-template-columns: 72px minmax(64px, 1fr) 84px;
+    align-items: center;
+    gap: 8px;
+    line-height: 1.2;
+  }
+  .one label {
+    grid-template-columns: minmax(110px, 1fr) minmax(90px, 1fr);
+  }
+  .part {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .keys input,
+  .chords input {
+    width: 100%;
+    height: 36px;
+    padding: 0 11px;
+  }
+  summary {
+    font-weight: 600;
+  }
+  .chords {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(74px, 1fr));
+    gap: 6px 8px;
+    max-height: 126px;
+    margin: 6px -4px 8px;
+    padding: 0 4px 4px;
     overflow: auto;
-    margin-top: 6px;
   }
   .chords label {
-    display: flex;
-    flex-direction: column;
+    display: grid;
     gap: 2px;
-  }
-  .chords input {
-    width: 5.5em;
   }
   .chords input.guess {
     color: var(--dim);
+  }
+  .checks {
+    display: grid;
+    gap: 8px;
+  }
+  .checks label {
+    display: flex;
+    align-items: start;
+    gap: 10px;
+  }
+  .checks input {
+    flex: none;
+    margin-top: 2px;
+  }
+  .checks label > span {
+    display: grid;
+  }
+  .checks strong {
+    font-weight: 500;
+  }
+  @media (pointer: coarse) {
+    .keys input,
+    .chords input {
+      height: 44px;
+    }
   }
 </style>

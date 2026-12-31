@@ -64,8 +64,9 @@
   $effect(() => {
     void app.renderVersion;
     const fits = app.zoomFits;
-    const shown = app.editing ? app.editTrack : app.mixer.filter((t) => t.shown).length;
-    const tracks = app.editing ? 1 : Math.max(1, shown);
+    const shown = app.editing ? [app.editTrack] : app.mixer.filter((t) => t.shown).map((t) => t.index);
+    const tracks = Math.max(1, shown.length);
+    // Which tracks, not only how many: a bass has fewer lines than a guitar.
     const key = [app.current?.id, app.view, app.practiceMode, app.editing, shown, high].join('|');
     untrack(() => {
       if (!fits) fitKey = '';

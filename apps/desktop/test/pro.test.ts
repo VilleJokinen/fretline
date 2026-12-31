@@ -48,9 +48,9 @@ describe('the launch switch', () => {
     expect(planFile(false, false)).toEqual({ gated: false, pro: false });
   });
 
-  test('every Pro feature has words for its prompt', () => {
+  test('every Pro feature has words for its window', () => {
     for (const f of Object.values(PRO_FEATURES)) {
-      expect(f.name.length).toBeGreaterThan(0);
+      expect(f.heading.length).toBeGreaterThan(0);
       expect(f.blurb.endsWith('.')).toBe(true);
     }
   });

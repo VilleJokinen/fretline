@@ -13,9 +13,8 @@ export function libraryMenuHost(app: App, startRename: (e: SongEntry) => void, h
     historyBlocker: (e) => (e.source === 'shared' ? app.shared.outOfReach(e.id) : undefined),
     startRename,
     removeSong: (e) => app.removeSong(e),
-    openShare: app.library.saveBundle ? (e) => app.openShare(e) : undefined,
+    openShare: (e) => app.openShare(e),
     openExport: app.library.saveExport ? (e) => app.openExport(e) : undefined,
-    makeShared: (e) => app.shared.start(e),
     showHistory:
       app.library.history && app.library.readRevision
         ? async (e) => {
@@ -30,7 +29,10 @@ export function libraryMenuHost(app: App, startRename: (e: SongEntry) => void, h
       : undefined,
     editTags: app.library.saveSong ? (e) => (app.tagsEntry = e) : undefined,
     reveal: app.library.reveal ? (e) => app.library.reveal!(e.id) : undefined,
-    invite: (e) => app.shared.invite(e.id),
+    copyInvite: (e) => {
+      const s = app.shared.byId(e.id);
+      return s && app.shared.copyInvite(s);
+    },
     canInvite: (e) => {
       const s = app.shared.byId(e.id);
       return !!s && app.shared.mayInvite(s);
@@ -48,12 +50,7 @@ export function libraryMenuHost(app: App, startRename: (e: SongEntry) => void, h
     settings: () => (app.settingsOpen = true),
     shortcuts: () => (app.helpOpen = true),
     pickFile: () => app.pickFile(),
-    backup: app.backup
-      ? () => {
-          app.settingsPage = 'backup';
-          app.settingsOpen = true;
-        }
-      : undefined,
+    backup: app.backup ? () => app.openSettings('backup') : undefined,
     newSong: app.settings.display.tabEditor ? () => app.run('newSong') : undefined,
     get sort() {
       return home ? app.settings.library.homeSort : app.settings.library.sort;

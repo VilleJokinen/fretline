@@ -24,11 +24,10 @@ export interface LibraryMenuHost {
   historyBlocker?: (e: SongEntry) => string | undefined;
   startRename(e: SongEntry): void;
   removeSong(e: SongEntry): void | Promise<unknown>;
-  /** Present only where .fretline bundles can be written. */
-  openShare?: (e: SongEntry) => void | Promise<unknown>;
-  /** Export as Guitar Pro, MIDI, …: every song, shared ones and demos too. Present where files can be saved. */
+  /** The Share window: with the band, as a file, for another app. */
+  openShare(e: SongEntry): void;
+  /** The same window at "For another app": every song, shared ones and demos too. Present where files can be saved. */
   openExport?: (e: SongEntry) => void;
-  makeShared(e: SongEntry): void | Promise<unknown>;
   /** Open the song, then show its history. Undefined when the library keeps none. */
   showHistory?: (e: SongEntry) => void | Promise<unknown>;
   /** Make a copy of an own song, with its takes. Present where songs can be saved. */
@@ -39,7 +38,7 @@ export interface LibraryMenuHost {
   editTags?: (e: SongEntry) => void;
   /** Present only on the desktop app. */
   reveal?: (e: SongEntry) => void | Promise<unknown>;
-  invite(e: SongEntry): void | Promise<unknown>;
+  copyInvite(e: SongEntry): void | Promise<unknown>;
   /** False for a listener, and where this device is shut out: the server would refuse. */
   canInvite(e: SongEntry): boolean;
   copyShared(e: SongEntry): void | Promise<unknown>;
@@ -98,13 +97,8 @@ export function songMenu(h: LibraryMenuHost, e: SongEntry): MenuItem[] {
     run: () => void h.showHistory!(e),
   });
   items.push(sep);
-  add(own && (json || h.openShare), {
-    kind: 'submenu',
-    icon: 'share',
-    label: 'Share',
-    items: shareMenu({ ...h, openExport: undefined }, e),
-  });
-  add(shared && h.canInvite(e), { kind: 'action', icon: 'invite', label: 'Copy invite link', run: () => void h.invite(e) });
+  items.push({ kind: 'action', icon: 'share', label: 'Share', run: () => h.openShare(e) });
+  add(shared && h.canInvite(e), { kind: 'action', icon: 'invite', label: 'Copy invite link', run: () => void h.copyInvite(e) });
   add(h.openExport, { kind: 'action', icon: 'export', label: 'Export', shortcut: h.key?.('exportSong'), run: () => h.openExport!(e) });
   const copy = shared ? h.copyShared : demo ? h.copyDemo : json ? h.copyOwn : undefined;
   add(copy, { kind: 'action', icon: 'copy', label: 'Make a copy', run: () => void copy!(e) });
@@ -124,40 +118,6 @@ export function songMenu(h: LibraryMenuHost, e: SongEntry): MenuItem[] {
   });
   add(demo, { kind: 'action', icon: 'eyeOff', label: 'Hide demo songs', run: () => h.setShowExamples(false) });
   add(own, { kind: 'action', icon: 'delete', danger: true, label: 'Remove from library', run: () => void h.removeSong(e) });
-  return items;
-}
-
-/** Share in the top bar: the ways there are to give the open song to someone. One that can't be used yet says what to do first. */
-export function shareMenu(h: LibraryMenuHost, e: SongEntry): MenuItem[] {
-  const shared = e.source === 'shared';
-  const demo = e.source === 'builtin';
-  const copyFirst = 'make a copy first';
-  const items: MenuItem[] = [
-    {
-      kind: 'action',
-      icon: 'invite',
-      label: 'With your band',
-      disabled: demo
-        ? copyFirst
-        : shared
-          ? h.canInvite(e)
-            ? undefined
-            : 'you can’t invite to this band'
-          : e.format === 'json'
-            ? undefined
-            : 'edit it once first',
-      run: () => void (shared ? h.invite(e) : h.makeShared(e)),
-    },
-  ];
-  if (h.openShare)
-    items.push({
-      kind: 'action',
-      icon: 'folder',
-      label: 'As a file',
-      disabled: demo || shared ? copyFirst : undefined,
-      run: () => void h.openShare!(e),
-    });
-  if (h.openExport) items.push({ kind: 'action', icon: 'export', label: 'For another app', run: () => h.openExport!(e) });
   return items;
 }
 

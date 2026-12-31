@@ -46,7 +46,7 @@ All alphaTab calls go through `player/AlphaTabPlayer.ts`. No other module import
 ## SoundFonts
 
 - **Built-in:** the SONiVOX EAS bank that ships with alphaTab (`sonivox.sf2`, 1.35 MB, Apache-2.0). Small, so the installer stays small; its guitars are thin.
-- **Better sounds (optional download):** Settings → Audio → "Download better sounds" fetches GeneralUser GS 2.0.3 by S. Christian Collins (32 MB `.sf2`) from the `soundfont-generaluser-gs-2.0.3` pre-release on GitHub, checks its SHA-256 (pinned in `src-tauri/src/soundfonts.rs`) and stores it in `soundfonts/`. A [notice](07-rendering-and-ui.md#notices) offers it once, after the first song has been played, until it is answered. The pre-release is made by the manual **Sound pack** workflow (`.github/workflows/sound-pack.yml`); its license asks for a local copy instead of links to the author's files. Chosen over MuseScore General: that one ships as `.sf3` (Ogg Vorbis), which alphaTab decodes in JS on every load, and the uncompressed full bank is far larger.
+- **Better sounds (optional download):** Settings → Sound → "Download better sounds" fetches GeneralUser GS 2.0.3 by S. Christian Collins (32 MB `.sf2`) from the `soundfont-generaluser-gs-2.0.3` pre-release on GitHub, checks its SHA-256 (pinned in `src-tauri/src/soundfonts.rs`) and stores it in `soundfonts/`. A [notice](07-rendering-and-ui.md#notices) offers it once, after the first song has been played, until it is answered. The pre-release is made by the manual **Sound pack** workflow (`.github/workflows/sound-pack.yml`); its license asks for a local copy instead of links to the author's files. Chosen over MuseScore General: that one ships as `.sf3` (Ogg Vorbis), which alphaTab decodes in JS on every load, and the uncompressed full bank is far larger.
 - **User SoundFonts:** "Add a SoundFont…" copies any `.sf2`/`.sf3` into `soundfonts/`. Pick one in the Sounds dropdown; "Remove this one" deletes it.
 - `settings.audio.soundFont` holds `default` (built-in) or a file name in `soundfonts/`. A missing file falls back to the built-in bank with a notice.
 - **Load strategy:** the chosen SoundFont is read before the player is created and passed in as bytes, so the built-in bank isn't loaded first. Switching songs never reloads it; switching SoundFonts pauses, resets and loads the new one (`AlphaTabPlayer.loadSoundFont`).
@@ -54,7 +54,7 @@ All alphaTab calls go through `player/AlphaTabPlayer.ts`. No other module import
 
 ## Reverb
 
-alphaSynth (TinySoundFont) has no reverb or chorus, and it mixes every track inside one AudioWorklet with one stereo output. So Fretline has one reverb room on the mix, in `player/reverb.ts`. Its amount is the **song's reverb** (Mix → Song reverb, kept in the song's `view.json` as `reverb`); a song without one uses **Settings → Audio → Default reverb** (0–100 %, off by default).
+alphaSynth (TinySoundFont) has no reverb or chorus, and it mixes every track inside one AudioWorklet with one stereo output. So Fretline has one reverb room on the mix, in `player/reverb.ts`. Its amount is the **song's reverb** (Mix → Song reverb, kept in the song's `view.json` as `reverb`); a song without one uses **Settings → Sound → Reverb** (0–100 %, off by default).
 
 - **Per-track reverb** (Mix → Reverb, 0–100 % of the song's reverb, default 100 %, `view.json` `reverbSend`): a `TrackSend` per track scales the track's dry level (`1 − 0.25·amount·send`) and what it sends into the room (`ReverbBus.direct` / `ReverbBus.send`). It needs the track to reach Web Audio on its own: recorded takes and the SpessaSynth engine's channels. On alphaSynth the synth tracks are already summed, so in playback they all get the full song reverb; Mix says so in the tooltip of their reverb sliders. Exports honour every track's send (below).
 
@@ -73,7 +73,7 @@ Tracks → Pan (−100 % left … 100 % right, double-click centres; `view.json`
 
 ## SpessaSynth engine (experimental)
 
-Settings → Audio → Experimental → "New audio engine (SpessaSynth)" (`settings.audio.experimentalEngine`, off by default, applies on restart; ADR-0008). Per-track effects, in `player/spessaEngine.ts` and `player/amp.ts`:
+Settings → Advanced → "New audio engine" (`settings.audio.experimentalEngine`, off by default, applies on restart; ADR-0008). Per-track effects, in `player/spessaEngine.ts` and `player/amp.ts`:
 
 - alphaTab runs in `PlayerMode.EnabledExternalMedia`: it still renders, owns the cursor, loop range and speed, but plays nothing. `AlphaTabPlayer` sets `SpessaEngine` as the external-media handler; the engine reports its position every 15 ms through `output.updatePosition`.
 - alphaTab's time axis without sync points is playback time (song time ÷ speed), so the engine divides by the rate when reporting and multiplies on `seekTo`.
@@ -122,7 +122,7 @@ Rules:
 
 What you **see** must match what you **hear**. Audio leaves the speakers `outputLatency` ms after it's generated.
 
-- Read `AudioContext.outputLatency` + `baseLatency` from alphaTab's Web Audio output (`api.player.output.context`, not public API; ~50 ms in WebView2 on the dev machine) and apply it automatically. On top of that, allow a manual offset in Settings → Audio → Timing (−100…+200 ms) with a calibration panel behind **Calibrate…**: a flashing beat plus a click, where the user nudges until they line up.
+- Read `AudioContext.outputLatency` + `baseLatency` from alphaTab's Web Audio output (`api.player.output.context`, not public API; ~50 ms in WebView2 on the dev machine) and apply it automatically. On top of that, allow a manual offset in Settings → Recording → Sound and picture (−100…+200 ms) with a calibration panel behind **Line them up**: a flashing beat plus a click, where the user nudges until they line up.
 - All visuals render at `clock.now() − latencyOffset`.
 
 ## Audio routing (reference setup)

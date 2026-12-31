@@ -410,7 +410,7 @@ describe('error words', () => {
     const { statusMessage } = await import('../src/account/api.ts');
     const { syncStatusMessage } = await import('../src/shared/client.ts');
     for (const f of [statusMessage, syncStatusMessage]) {
-      expect(f(404)).toContain('Settings → Sharing');
+      expect(f(404)).toContain('Settings → Advanced');
       expect(f(429)).toContain('Wait');
       expect(f(502)).toContain('(502)');
       expect(f(502).toLowerCase()).toContain('try again');

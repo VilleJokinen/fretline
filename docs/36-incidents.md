@@ -137,7 +137,7 @@ This page is public. Never write real incidents, names, addresses or account ids
 
 1. Answer from the support mailbox. **Don't act on the mail alone:** whoever writes may be the attacker. Ask for something only the owner knows (the date or order number of a Polar receipt). Never send account data to a new address without that.
 2. Sign-in needs their mailbox, so **the mailbox is probably taken too**. They secure it first: new password, two-factor, forwarding rules.
-3. They press **Settings → Account → Sign out everywhere**. If they can't sign in, `signout` does the same for them: [Signing an account out for someone](../apps/sync/README.md#signing-an-account-out-for-someone).
+3. They press **Settings → Account and plan → Signed-in devices → Sign out everywhere**. If they can't sign in, `signout` does the same for them: [Signing an account out for someone](../apps/sync/README.md#signing-an-account-out-for-someone).
 
 **Fix**
 
@@ -331,7 +331,7 @@ What it can mean for you: <for example: you may get false emails that look like 
 
 What we did: <stopped it on <date>, …>. We have <told / will tell> the Finnish Data Protection Ombudsman.
 
-What you should do: <for example: be careful with mails that seem to come from us. We never ask for a sign-in code by mail. In the app, choose Settings → Account → Sign out everywhere>.
+What you should do: <for example: be careful with mails that seem to come from us. We never ask for a sign-in code by mail. In the app, choose Settings → Account and plan → Signed-in devices → Sign out everywhere>.
 
 We are sorry. Questions: <support address>, <name>. You can also contact the Data Protection Ombudsman, tietosuoja.fi.
 ```

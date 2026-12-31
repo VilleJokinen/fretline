@@ -19,7 +19,8 @@ test('export from the song menu gives focus back to the song', async ({ page }) 
   await expect(page.getByRole('menuitem', { name: 'Rename' })).toBeFocused();
   await page.keyboard.type('exp');
   await page.keyboard.press('Enter');
-  await expect(page.getByRole('radio', { name: /Original file/ })).toBeFocused();
+  // Asked to export: what saves it as the best format is one press away.
+  await expect(page.getByRole('button', { name: /^Save (as|the original)/ })).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(song).toBeFocused();
 });
@@ -30,7 +31,7 @@ test('a new song: from the New song button to a saved riff', async ({ page }) =>
   await songs.show(page);
   await page.getByRole('button', { name: 'New song' }).focus();
   await page.keyboard.press('Enter');
-  await expect(page.getByRole('textbox', { name: 'Title' })).toBeFocused();
+  await expect(page.getByRole('textbox', { name: 'Name' })).toBeFocused();
   await page.keyboard.type('Keys only');
   await page.keyboard.press('Enter');
   await expect.poll(() => app(page, (a) => `${a.current?.title} ${a.editing}`)).toBe('Keys only true');

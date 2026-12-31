@@ -229,12 +229,12 @@ test('New song: the dialog creates a blank song and opens it in Edit mode', asyn
   await page.getByRole('button', { name: 'New song' }).click();
   const dialog = page.getByRole('dialog', { name: 'New song' });
   await expect(dialog).toBeVisible();
-  await dialog.getByLabel('Title').fill('Fresh Riff');
-  await dialog.getByRole('button', { name: 'Bass' }).click();
+  await dialog.getByLabel('Name').fill('Fresh Riff');
+  await dialog.getByRole('button', { name: 'Bass', exact: true }).click();
   await expect(dialog.getByLabel('Tuning')).toHaveValue('Standard');
-  await dialog.getByLabel('Time signature').selectOption('3/4');
-  await dialog.getByLabel('Bars').fill('4');
-  await dialog.getByRole('button', { name: 'Create' }).click();
+  await dialog.getByLabel('Meter').selectOption('3/4');
+  await dialog.getByRole('spinbutton', { name: 'Bars' }).fill('4');
+  await dialog.getByRole('button', { name: 'Create song' }).click();
   await expect(dialog).toBeHidden();
 
   await expect.poll(async () => page.evaluate(() => (window as any).fretline.editing), { timeout: 15_000 }).toBe(true);
@@ -288,7 +288,7 @@ test('history: undo Claude’s change from the toast, restore an older version f
   await dialog.getByRole('button', { name: 'Restore version 1' }).click();
   await expect.poll(async () => fret(await stored())).not.toBe(7);
   expect((await stored()).meta.revision).toBe(5);
-  await expect(dialog.getByText('#5')).toBeVisible();
+  await expect(dialog.getByText('version 5')).toBeVisible();
   expect(errors).toEqual([]);
 });
 
@@ -438,7 +438,7 @@ test('tracks: add a bass and type on it, switch back, retune, remove; mixer foll
   const errors = await importAndEdit(page);
   const song = async () => await editSong(page);
   await pickMore(page, 'Tracks and tuning');
-  const dlg = page.getByRole('dialog', { name: 'Track setup' });
+  const dlg = page.getByRole('dialog', { name: 'Tracks and tuning' });
   await dlg.getByRole('button', { name: 'Add bass' }).click();
   expect((await song()).tracks.map((t: any) => t.id)).toEqual(['gtr', 'bass', 'drums', 'bass-2']);
   expect((await caret(page)).trackId).toBe('bass-2');
@@ -454,7 +454,7 @@ test('tracks: add a bass and type on it, switch back, retune, remove; mixer foll
   await pickMore(page, 'Tracks and tuning');
   expect((await caret(page)).trackId).toBe('gtr');
   // Keep the frets: the tab stays the same, the tuning name follows.
-  await dlg.getByLabel('Keep the frets').check();
+  await dlg.getByRole('button', { name: 'Keep the frets' }).click();
   await dlg.getByLabel('Rhythm Guitar tuning').selectOption('Drop D');
   expect((await song()).tracks[0]).toMatchObject({ tuning: ['E4', 'B3', 'G3', 'D3', 'A2', 'D2'], tuningName: 'Drop D' });
   await dlg.getByRole('button', { name: 'Remove Bass 2' }).click();
@@ -600,7 +600,7 @@ const LANES = [
 test('keys: add a keys track, play notes on rows, transpose, click a staff position, undo', async ({ page }) => {
   const errors = await importAndEdit(page);
   await pickMore(page, 'Tracks and tuning');
-  const dlg = page.getByRole('dialog', { name: 'Track setup' });
+  const dlg = page.getByRole('dialog', { name: 'Tracks and tuning' });
   await dlg.getByRole('button', { name: 'Add keys' }).click();
   await dlg.getByRole('button', { name: 'Done' }).click();
   const row = (midi: number) => 109 - midi;
@@ -641,9 +641,9 @@ test('song info: edit title, artist, description, tempo and time signature; undo
   const dlg = page.getByRole('dialog', { name: 'Song info' });
   await dlg.getByLabel('Artist').fill('The Testers');
   await dlg.getByLabel('Description').fill('Drop C# riff.\nPlay it loud.');
-  await dlg.getByLabel('Title').fill('Renamed');
-  await dlg.getByLabel('Tempo (BPM)').fill('77');
-  await dlg.getByLabel('Tempo (BPM)').blur();
+  await dlg.getByLabel('Name').fill('Renamed');
+  await dlg.getByLabel('Speed, BPM').fill('77');
+  await dlg.getByLabel('Speed, BPM').blur();
   await dlg.getByLabel('Beats per bar').fill('3');
   await dlg.getByLabel('Beats per bar').blur();
   await dlg.getByLabel('Beat unit').selectOption('8');
@@ -653,9 +653,9 @@ test('song info: edit title, artist, description, tempo and time signature; undo
     meta: { title: 'Renamed', artist: 'The Testers', description: 'Drop C# riff.\nPlay it loud.' },
   });
   // A refused value goes back to what the song has.
-  await dlg.getByLabel('Tempo (BPM)').fill('9999');
-  await dlg.getByLabel('Tempo (BPM)').blur();
-  await expect(dlg.getByLabel('Tempo (BPM)')).toHaveValue('77');
+  await dlg.getByLabel('Speed, BPM').fill('9999');
+  await dlg.getByLabel('Speed, BPM').blur();
+  await expect(dlg.getByLabel('Speed, BPM')).toHaveValue('77');
   await dlg.getByRole('button', { name: 'Done' }).click();
   await page.keyboard.press('Control+z');
   await page.keyboard.press('Control+z');
@@ -667,14 +667,14 @@ test('tracks: custom tuning with per-string pitches', async ({ page }) => {
   const errors = await importAndEdit(page);
   const song = async () => await editSong(page);
   await pickMore(page, 'Tracks and tuning');
-  const dlg = page.getByRole('dialog', { name: 'Track setup' });
+  const dlg = page.getByRole('dialog', { name: 'Tracks and tuning' });
   const gtr = (await song()).tracks[0];
   await dlg.getByLabel(`${gtr.name} tuning`).selectOption('__custom');
   await dlg.getByLabel(`${gtr.name} string 6`).fill('Q2');
   await expect(dlg.getByRole('button', { name: 'Apply tuning' })).toBeDisabled();
   await dlg.getByLabel(`${gtr.name} string 6`).fill('B1');
   await dlg.getByLabel(`${gtr.name} tuning name`).fill('Low B');
-  await dlg.getByLabel('Keep the frets').check();
+  await dlg.getByRole('button', { name: 'Keep the frets' }).click();
   await dlg.getByRole('button', { name: 'Apply tuning' }).click();
   const t = (await song()).tracks[0];
   expect(t.tuning[5]).toBe('B1');

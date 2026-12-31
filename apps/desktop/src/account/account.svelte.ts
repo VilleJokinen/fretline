@@ -61,7 +61,7 @@ function readSaved(v: unknown): Saved | null {
 }
 
 export interface AccountOptions {
-  /** The server address from Settings → Sharing (used when signed out). */
+  /** The server address from Settings → Advanced (used when signed out). */
   server: () => string;
   /** Shown in the account's device list. */
   deviceLabel: string;

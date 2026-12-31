@@ -6,7 +6,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { editTrack, toPlay } from './modes.ts';
-import { app, device, openSettings, shareSong, signIn } from './accounts.ts';
+import { app, device, openSettings, shareSong, signIn, whoCanEdit } from './accounts.ts';
 import { setBands, SYNC_E2E } from './sync.ts';
 import * as songs from './songs.ts';
 
@@ -80,8 +80,8 @@ test('making a band room needs Bands; with Bands the song goes shared', async ()
   await shareSong(owner, TITLE);
   const dialog = owner.locator('dialog[open]');
   await expect(dialog.getByText('Sharing songs with your band needs Bands.')).toBeVisible();
-  await expect(dialog.getByRole('button', { name: 'Share and get invite link' })).toBeDisabled();
-  await owner.keyboard.press('Escape');
+  await expect(dialog.getByRole('button', { name: 'Share and get invite link' })).toHaveCount(0);
+  await app(owner, (a) => (a.share = null));
   expect(await app(owner, (a) => a.current?.source)).not.toBe('shared');
 
   // Bought meanwhile: opening the dialog again fetches the account's plan, and sharing works.
@@ -98,9 +98,10 @@ test('an invited account joins', async () => {
   await expect.poll(() => app(owner, (a) => a.shared.online.length)).toBe(2);
   expect(await role(band)).toBe('editor');
   // The owner sees them in People.
-  await songs.menu(owner, TITLE, 'Copy invite link');
-  await songs.toSong(owner);
+  await whoCanEdit(owner, TITLE);
   await expect(owner.locator('dialog[open]').getByText('Bandmate', { exact: true })).toBeVisible();
+  // Back to the ways to share, and out.
+  await owner.keyboard.press('Escape');
   await owner.keyboard.press('Escape');
 });
 
@@ -139,12 +140,13 @@ test('the song list’s summary of a shared song follows a bandmate’s edits', 
 test('a removed member keeps their last copy as a personal song', async () => {
   await joinWith(guest, await inviteLink(owner));
   await expect.poll(() => app(owner, (a) => a.shared.online.length)).toBe(3);
-  await songs.menu(owner, TITLE, 'Copy invite link');
-  await songs.toSong(owner);
+  await whoCanEdit(owner, TITLE);
   const dialog = owner.locator('dialog[open]');
   await dialog.getByRole('button', { name: 'Remove Guest' }).click();
   await dialog.getByRole('button', { name: 'Yes' }).click();
   await expect(dialog.getByText('Guest')).toHaveCount(0);
+  // Back to the ways to share, and out.
+  await owner.keyboard.press('Escape');
   await owner.keyboard.press('Escape');
 
   await expect
@@ -163,21 +165,23 @@ test('a removed member keeps their last copy as a personal song', async () => {
 
 test('the owner hands the room over', async () => {
   setBands(mail('band'), Date.now() + 30 * DAY);
-  await songs.menu(owner, TITLE, 'Copy invite link');
-  await songs.toSong(owner);
+  await whoCanEdit(owner, TITLE);
   const dialog = owner.locator('dialog[open]');
   await dialog.getByRole('button', { name: 'Make Bandmate the owner' }).click();
   await dialog.getByRole('button', { name: 'Yes' }).click();
   await expect.poll(() => role(owner)).toBe('editor');
+  // Back to the ways to share, and out.
+  await owner.keyboard.press('Escape');
   await owner.keyboard.press('Escape');
   await expect.poll(() => role(band)).toBe('owner');
   // Still editable for both: the new owner has Bands.
   expect(await app(owner, (a) => a.shared.editable)).toBe(true);
   // The new owner can invite; the old one no longer can remove anyone.
   expect(await inviteLink(band)).toContain('http');
-  await songs.menu(owner, TITLE, 'Copy invite link');
-  await songs.toSong(owner);
+  await whoCanEdit(owner, TITLE);
   await expect(owner.locator('dialog[open]').getByRole('button', { name: /^Remove / })).toHaveCount(0);
+  // Back to the ways to share, and out.
+  await owner.keyboard.press('Escape');
   await owner.keyboard.press('Escape');
 });
 
@@ -200,13 +204,25 @@ test('the room is read-only once the owner’s Bands has lapsed', async () => {
   await expect(memberBanner).toContainText('Bandmate can renew it.');
   await expect(memberBanner.getByRole('button', { name: 'Renew Bands' })).toHaveCount(0);
   await shot(owner, 'banner-read-only-member');
+  // Share says the same on the band's card, and has the same way on.
+  for (const [p, says, button] of [
+    [band, 'Your Bands has ended', 'Renew Bands'],
+    [owner, 'Bandmate can renew it', 'Make a copy'],
+  ] as const) {
+    await app(p, (a) => a.openShare());
+    const card = p.locator('dialog[open]').getByRole('region', { name: /^With / });
+    await expect(card).toContainText(says);
+    await expect(card.getByRole('button', { name: button })).toBeVisible();
+    await expect(card.getByRole('button', { name: 'Copy invite link' })).toHaveCount(0);
+    await p.keyboard.press('Escape');
+  }
   // Playing, exporting and copying still work, for the owner and the members alike.
   for (const p of [owner, band]) {
     await app(p, (a) => a.openExport());
     const download = p.waitForEvent('download');
     await p
-      .getByRole('dialog', { name: `Export ${TITLE}` })
-      .getByRole('button', { name: 'Export', exact: true })
+      .getByRole('dialog', { name: `Share ${TITLE}` })
+      .getByRole('button', { name: 'Save as Guitar Pro' })
       .click();
     const d = await download;
     expect(d.suggestedFilename()).toBe(`${TITLE}.gp`);
@@ -262,7 +278,8 @@ test('sign out everywhere ends every device’s access', async ({ browser }) => 
   await openShared(band2);
   await expect.poll(() => app(band2, (a) => a.shared.state), { timeout: 15_000 }).toBe('online');
 
-  const dialog = await openSettings(band, 'Account');
+  const dialog = await openSettings(band, 'Account and plan');
+  await dialog.getByRole('button', { name: 'Show' }).click();
   await dialog.getByRole('button', { name: 'Sign out everywhere' }).click();
   await expect.poll(() => app(band, (a) => a.account.status)).toBe('signedOut');
   await band.keyboard.press('Escape');

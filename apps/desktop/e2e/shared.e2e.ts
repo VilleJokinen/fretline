@@ -2,7 +2,7 @@
 // playwright.config.ts: always in CI, locally with E2E_SYNC=1). Both sign in; Ville has Bands
 // (docs/29). Accounts, removal, handover and read-only rooms are in coop.e2e.ts.
 import { expect, test, type Page } from '@playwright/test';
-import { app, device, shareSong, signIn } from './accounts.ts';
+import { app, device, shareSong, signIn, whoCanEdit } from './accounts.ts';
 import { editTrack, toPlay } from './modes.ts';
 import { setBands, SYNC_E2E } from './sync.ts';
 import { readFileSync } from 'node:fs';
@@ -149,9 +149,10 @@ test('history: restore how it was shared', async () => {
   await expect.poll(async () => (await beat(b, 1)).notes.some((n: any) => n.s === 3)).toBe(false);
   await a.keyboard.press('Escape');
   // The owner sees the bandmate in People.
-  await songs.menu(a, 'Shared E2E', 'Copy invite link');
-  await songs.toSong(a);
+  await whoCanEdit(a, 'Shared E2E');
   await expect(a.locator('dialog[open]').getByText('Bandmate', { exact: true })).toBeVisible();
+  // Back to the ways to share, and out.
+  await a.keyboard.press('Escape');
   await a.keyboard.press('Escape');
 });
 
@@ -247,12 +248,17 @@ test('make a copy', async () => {
 
 test('add a song to the band: new and changed in the list', async () => {
   // The bandmate shares their copy: it goes into Ville's band with no new invite link or sign-up.
-  await songs.menu(b, 'Shared E2E (copy)', 'With your band');
-  const dlg = b.getByRole('dialog', { name: 'Share “Shared E2E (copy)” with your band' });
+  await songs.menu(b, 'Shared E2E (copy)', 'Share');
+  const dlg = b.locator('dialog[open]');
+  await dlg.getByRole('button', { name: 'Share it with a band' }).click();
+  await expect(dlg.getByRole('heading', { name: 'Share Shared E2E (copy) with Ville’s band' })).toBeVisible();
   await expect(dlg.getByRole('radio', { name: /Ville’s band/ })).toBeChecked();
-  await expect(dlg.getByText('Account', { exact: true })).toHaveCount(0);
+  await expect(dlg.getByText('Sign in', { exact: true })).toHaveCount(0);
   await shot(b, 'add-to-band');
   await dlg.getByRole('button', { name: 'Add to Ville’s band' }).click();
+  // The window goes on with the band's song.
+  await expect(dlg.getByRole('button', { name: 'Copy invite link' })).toBeVisible();
+  await b.keyboard.press('Escape');
   await expect(dlg).toHaveCount(0);
   await expect.poll(() => app(b, (x) => `${x.current?.title} ${x.current?.source}`)).toBe('Shared E2E (copy) shared');
   await expect.poll(() => audioOf(b, 'shared')).toEqual({ takes: ['My solo'], plays: true, clips: ['Drums'] });
@@ -300,9 +306,11 @@ test('add a song to the band: new and changed in the list', async () => {
   third.meta.title = 'Third E2E';
   await songs.importFile(a, { name: 't.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(third)) });
   await expect.poll(() => app(a, (x) => x.current?.title)).toBe('Third E2E');
-  await songs.menu(a, 'Third E2E', 'With your band');
-  await a.getByRole('dialog', { name: 'Share “Third E2E” with your band' }).getByRole('button', { name: 'Add to your band' }).click();
+  await songs.menu(a, 'Third E2E', 'Share');
+  await a.getByRole('dialog').getByRole('button', { name: 'Share it with a band' }).click();
+  await a.getByRole('dialog', { name: 'Share Third E2E with your band' }).getByRole('button', { name: 'Add to your band' }).click();
   await expect(a.getByText('“Third E2E” is in your band now. Bandmates see it among the band’s songs.')).toBeVisible();
+  await a.keyboard.press('Escape');
   await expect(b.getByText('New in your band: “Third E2E”.')).toBeVisible();
   await a.waitForTimeout(500);
   await expect(a.getByText('New in your band: “Third E2E”.')).toHaveCount(0);

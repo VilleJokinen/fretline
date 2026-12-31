@@ -12,23 +12,23 @@ test.beforeEach(async ({ page }) => {
 });
 
 test('Settings opens with the focus on the open section', async ({ page }) => {
-  await app(page, "a.settingsPage = 'help'; a.settingsOpen = true;");
+  await app(page, "a.openSettings('about');");
   const sections = page.getByRole('navigation', { name: 'Settings sections' });
-  await expect(sections.getByRole('button', { name: 'Help' })).toBeFocused();
-  await sections.getByRole('button', { name: 'Audio' }).click();
+  await expect(sections.getByRole('button', { name: 'About and updates' })).toBeFocused();
+  await sections.getByRole('button', { name: 'Sound' }).click();
   await page.keyboard.press('Escape');
   await openSettings(page);
-  await expect(sections.getByRole('button', { name: 'Audio' })).toBeFocused();
+  await expect(sections.getByRole('button', { name: 'Sound' })).toBeFocused();
 });
 
 test('the button pressed again right after Escape opens the window again', async ({ page }) => {
   await page.keyboard.press('Control+b');
-  const settings = page.getByRole('button', { name: 'Settings', exact: true });
-  await settings.click();
-  const dialog = page.getByRole('dialog', { name: 'Settings' });
+  const newSong = page.locator('#page').getByRole('button', { name: 'New song', exact: true });
+  await newSong.click();
+  const dialog = page.getByRole('dialog', { name: 'New song' });
   await expect(dialog).toBeVisible();
   // As early as it can be: when the focus is back, and before the browser says that the window closed.
-  await settings.evaluate((el: HTMLElement) => el.addEventListener('focus', () => el.click(), { once: true }));
+  await newSong.evaluate((el: HTMLElement) => el.addEventListener('focus', () => el.click(), { once: true }));
   await page.keyboard.press('Escape');
   await page.waitForTimeout(300);
   await expect(dialog).toBeVisible();
@@ -39,17 +39,21 @@ test('the button pressed again right after Escape opens the window again', async
 test('in a small window the content scrolls, the heading and the buttons stay, and the focus starts on a control', async ({ page }) => {
   await page.setViewportSize({ width: 1024, height: 400 });
   await app(page, 'a.openExport(a.current);');
-  const dialog = page.getByRole('dialog', { name: /^Export / });
-  await expect(dialog.getByRole('radio').first()).toBeFocused();
-  await dialog.getByRole('radio').last().focus();
-  await expect(dialog.getByRole('radio').last()).toBeInViewport({ ratio: 1 });
-  await expect(dialog.getByRole('heading')).toBeInViewport({ ratio: 1 });
-  await expect(dialog.getByRole('button', { name: 'Export', exact: true })).toBeInViewport({ ratio: 1 });
+  const dialog = page.getByRole('dialog', { name: /^Share / });
+  // Asked to export: what saves it is in view, and the first control is a scroll away.
+  const save = dialog.getByRole('button', { name: 'Save as Guitar Pro' });
+  await expect(save).toBeFocused();
+  await expect(save).toBeInViewport({ ratio: 1 });
+  const first = dialog.getByRole('region', { name: 'With your band' }).getByRole('button').first();
+  await first.focus();
+  await expect(first).toBeInViewport({ ratio: 1 });
+  await expect(dialog.getByRole('heading', { level: 2 })).toBeInViewport({ ratio: 1 });
+  await expect(dialog.getByRole('button', { name: 'Close' })).toBeInViewport({ ratio: 1 });
 });
 
 test('Reduced motion in Settings reaches the parts that move by themselves', async ({ page }) => {
   await app(page, 'a.settingsOpen = true;');
-  const knob = page.getByRole('switch', { name: /^Reduced motion/ });
+  const knob = page.getByRole('switch', { name: /^Less motion/ });
   const seconds = () => knob.evaluate((el) => parseFloat(getComputedStyle(el, '::after').transitionDuration));
   expect(await seconds()).toBeGreaterThan(0);
   await knob.check();

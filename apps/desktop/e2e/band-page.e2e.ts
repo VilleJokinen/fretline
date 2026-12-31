@@ -87,7 +87,7 @@ test('the invite link is copied with one press, and the window has it with membe
   // The same one again.
   expect(band.asked.filter((x) => x === 'POST invites')).toHaveLength(1);
   await page.getByRole('button', { name: 'Members and links' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Invite your band' });
+  const dialog = page.getByRole('dialog', { name: 'Members and links' });
   await expect(dialog.getByRole('listitem')).toHaveCount(3);
   expect(band.asked.filter((x) => x === 'POST invites')).toHaveLength(1);
   await dialog.getByRole('button', { name: 'Done' }).click();
@@ -174,7 +174,8 @@ test('its states in words: out of reach, offline, shut out, listen-only', async 
   for (const name of ['Add a song', 'Invite', 'Copy invite link'])
     await expect(page.getByRole('button', { name, exact: true })).toHaveCount(0);
   await notice(page).getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('dialog', { name: 'Settings' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 2, name: 'Account and plan' })).toBeVisible();
 });
 
 test('someone who only listens can’t add or invite', async ({ page }) => {

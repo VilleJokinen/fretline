@@ -48,7 +48,7 @@ test('tauri.conf.json lists the same updater endpoints', async () => {
 // links to the source and release notes are pages a person opens, not downloads.
 test('no code outside the download config names a GitHub release address', () => {
   const root = join(import.meta.dir, '..');
-  const allowed = ['src-tauri/src/downloads.rs', 'src/components/AboutSection.svelte'];
+  const allowed = ['src-tauri/src/downloads.rs', 'src/support/pages.ts'];
   const found: string[] = [];
   for (const file of new Glob('{src,src-tauri/src}/**/*.{ts,svelte,rs}').scanSync(root)) {
     const path = file.replaceAll('\\', '/');

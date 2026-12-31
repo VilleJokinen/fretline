@@ -185,7 +185,7 @@ export const GOAL_BPM_RANGE = [20, 400] as const;
 
 /**
  * The test songs (docs/11) are listed by default only in dev builds and in builds made with
- * `VITE_TEST_SONGS=1` (the e2e build). Everyone else turns them on in Settings → General → Developer.
+ * `VITE_TEST_SONGS=1` (the e2e build). Everyone else turns them on in Settings → Advanced.
  */
 const env = (import.meta as { env?: Record<string, unknown> }).env;
 export const TEST_SONGS_DEFAULT = !!env?.DEV || env?.VITE_TEST_SONGS === '1';

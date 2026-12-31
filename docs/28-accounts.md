@@ -33,7 +33,7 @@ A code is the only option that works the same in both builds and across devices.
 
 ### Flow
 
-1. The user enters an email in Settings → Account. The app calls `POST /api/auth/start { email }`.
+1. The user enters an email in Settings → Account and plan. The app calls `POST /api/auth/start { email }`.
 2. The server answers `202 { ok: true }` whether or not an account exists (no account enumeration), and mails a 6-digit code. The code is valid for **10 minutes** and **5 tries**; a new code replaces the old one.
 3. The user types the code. The app calls `POST /api/auth/verify { email, code, device }`. If no account exists for the email, it is created now (sign-up and sign-in are the same flow).
 4. The server returns a **session token** and a fresh **entitlement certificate** (section 5).
@@ -199,7 +199,7 @@ Sending domain: a subdomain such as `mail.<product domain>`, so its reputation i
 |---|---|---|
 | Session token | Windows Credential Manager via the `keyring` crate (encrypted with the user's Windows login, not readable by other users). Two Tauri commands: `account_token_get`, `account_token_set` | `localStorage`, as shared-song device keys already are. An XSS bug could read it; the app has no third-party scripts and renders no user HTML, and a stolen token can't delete the account or buy anything |
 | Certificate and account summary | `account.json` in the data dir (not secret) | `localStorage` |
-| Account server | Settings → Sharing → Server (same Worker as shared songs) | Same |
+| Account server | Settings → Advanced → Sync server (same Worker as shared songs) | Same |
 
 The web build can't use an HttpOnly cookie: the desktop app's origin (`tauri.localhost`) is cross-site to the server, and the browser build may not be same-site either. A bearer token works the same everywhere.
 
@@ -304,11 +304,11 @@ All JSON. `session` means `Authorization: Bearer <session token>`.
 
 ## 10. Client (built in D1)
 
-**Settings → Account**, a new section, above Sharing.
+**Settings → Account and plan** (`components/settings/Account.svelte`).
 
 - Signed out: one line, "Optional. Needed only for Pro and Bands. Everything else works without an account." An email field and **Send code**; then a code field, **Sign in**, and **Send a new code**. Errors in plain words ("That code is wrong. 3 tries left.", "That code has expired. Send a new one.").
-- Signed in: the email, the plan ("Free", "Pro", "Pro · Bands until 12 Jan 2028"), **Sign out**, **Sign out everywhere**, **Download my data**, **Delete account…** (a dialog that sends a delete code, says what is deleted and that local songs stay, and needs the code).
-- No server set: the explanatory line and a link to the Sharing section.
+- Signed in: the email, the plan ("Free", "Pro", "Pro · Bands until 12 Jan 2028"), **Sign out**, **Sign out everywhere** (under Signed-in devices), **Download my data**, **Delete account** (in the section's place: it says what is deleted and that local songs stay, sends a delete code and needs it).
+- No server set: the explanatory line and a link to Advanced → Sync server.
 
 **State.** A small `account.svelte.ts` store: `{ status: 'signedOut' | 'signedIn', email, accountId, cert, pro }`, loaded at start from storage, refreshed in the background when due. `app.account.pro` is what future Pro features check; nothing checks it in D1.
 

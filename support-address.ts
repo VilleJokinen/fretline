@@ -1,5 +1,5 @@
 /**
- * The support address: THE ONE PLACE it is set. The app (Settings → Help), the website, the legal
+ * The support address: THE ONE PLACE it is set. The app (Settings → About and updates), the website, the legal
  * pages, the launch post and the Claude plugin all read it from here.
  *
  * To set it: put a mailbox you can read below, run `bun test support-address`, and release the app and

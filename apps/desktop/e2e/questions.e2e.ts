@@ -44,9 +44,11 @@ test('Escape answers the question and leaves Settings open', async ({ browser })
   await subscriber(p, mail('asked'));
   await openSettings(p);
   const dialog = p.locator('dialog[open]');
-  await dialog.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Account', exact: true }).click();
+  const section = (name: string) =>
+    dialog.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name, exact: true }).click();
+  await section('Backup');
   await dialog.getByRole('button', { name: 'Back up now' }).click();
-  await expect(dialog.getByRole('heading', { name: 'Backed-up songs (1)' })).toBeVisible();
+  await expect(dialog.getByText('1 song backed up')).toBeVisible();
   const sw = dialog.getByRole('switch', { name: /Back up my songs/ });
   const off = dialog.getByRole('group', { name: 'Turn off cloud backup' });
 
@@ -64,19 +66,26 @@ test('Escape answers the question and leaves Settings open', async ({ browser })
   await expect(dialog.getByRole('group', { name: 'Delete all copies' })).toBeHidden();
   await expect(dialog).toBeVisible();
 
+  await dialog.getByRole('button', { name: 'Show the list' }).click();
   const del = dialog.getByRole('button', { name: 'Delete Asked from the backup' });
   await del.click();
   await p.keyboard.press('Escape');
   await expect(del).toBeFocused();
   await expect(dialog).toBeVisible();
 
-  await dialog.getByRole('button', { name: 'Delete account…' }).click();
+  await section('Account and plan');
+  await dialog.getByRole('button', { name: 'Delete account' }).click();
+  await dialog.getByRole('button', { name: 'Mail me a code to delete it' }).click();
   await expect(dialog.getByLabel('Delete code')).toBeFocused();
   await p.keyboard.press('Escape');
   await expect(dialog.getByLabel('Delete code')).toBeHidden();
   await expect(dialog).toBeVisible();
 
-  // With nothing asked, Escape closes Settings as before.
+  // With nothing asked, Escape goes back to the section, and then closes Settings as before.
+  await dialog.getByRole('button', { name: 'Back to Account and plan' }).focus();
+  await p.keyboard.press('Escape');
+  await expect(dialog.getByRole('button', { name: 'Delete account' })).toBeFocused();
+  await section('Backup');
   await sw.focus();
   await p.keyboard.press('Escape');
   await expect(p.locator('dialog[open]')).toHaveCount(0);
@@ -93,10 +102,11 @@ test('after Bands ends, sharing into the band says so before the button', async 
   setBands(email, null);
   await app(p, (a) => a.account.refresh(true));
   await importSong(p, 'Second');
-  await songs.menu(p, 'Second', 'With your band');
+  await songs.menu(p, 'Second', 'Share');
   const dialog = p.locator('dialog[open]');
+  await dialog.getByRole('button', { name: 'Share it with a band' }).click();
   await expect(dialog.getByText('Your Bands has ended, so this band is read-only.')).toBeVisible();
-  await expect(dialog.getByRole('button', { name: 'Add to your band' })).toBeDisabled();
+  await expect(dialog.getByRole('button', { name: 'Add to your band' })).toHaveCount(0);
   await expect(dialog.getByRole('button', { name: 'Renew Bands' })).toBeEnabled();
   setBands(email, Date.now() + 30 * DAY);
   await dialog.getByRole('button', { name: 'I have Bands, check again' }).click();
@@ -155,6 +165,7 @@ test('Escape on removing a bandmate keeps the invite window open', async ({ brow
   await mate.getByRole('textbox', { name: 'Invite link' }).fill(link);
   await mate.getByRole('button', { name: 'Join', exact: true }).click();
   const dialog = owner.locator('dialog[open]');
+  await dialog.getByRole('button', { name: 'Who can edit' }).click();
   for (const name of ['Remove Mate', 'Make Mate the owner']) {
     await dialog.getByRole('button', { name }).click();
     await expect(dialog.getByRole('button', { name: 'No', exact: true })).toBeFocused();

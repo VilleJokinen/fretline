@@ -858,7 +858,7 @@ export function registerTools(server: McpServer, ctx: ServerContext) {
       description:
         "Sets the app's whole-mix reverb (0–100 %, 0 = off) and/or which SoundFont plays every track: builtin, better (the GeneralUser GS pack) " +
         'or an installed file name from get_app_status. Use it only when the user asks for reverb or different sounds. ' +
-        "A track's own tone is its instrument in the song (patch_song), not this. The pack must be downloaded in Settings → Audio first.",
+        "A track's own tone is its instrument in the song (patch_song), not this. The pack must be downloaded in Settings → Sound first.",
       inputSchema: z.object({
         reverbPercent: z.number().min(0).max(100).optional(),
         soundFont: z.string().optional().describe('builtin, better, or an installed .sf2/.sf3 file name.'),
@@ -878,7 +878,7 @@ export function registerTools(server: McpServer, ctx: ServerContext) {
             if (!audio.betterSoundsInstalled) {
               throw new ToolError(
                 'E_NOT_FOUND',
-                `The better-sounds pack is not downloaded. Ask the user to click Settings → Audio → Download better sounds (31 MB) in ${PRODUCT_NAME}.`,
+                `The better-sounds pack is not downloaded. Ask the user to click Settings → Sound → Download better sounds (31 MB) in ${PRODUCT_NAME}.`,
               );
             }
             file = SOUND_PACK_FILE;

@@ -316,7 +316,6 @@ test('menus and pop-ups stay inside a 1024 × 640 window', async ({ page }) => {
   for (const name of [
     /^Harbour Lights/,
     /the part you play$/,
-    'Share',
     'Choose the track to edit',
     /score view$/,
     /^Verse 1 /,
@@ -326,6 +325,14 @@ test('menus and pop-ups stay inside a 1024 × 640 window', async ({ page }) => {
     await page.getByRole('button', { name }).first().click();
     await inside(String(name));
   }
+  // Share is a window, and its menu of formats lies over it.
+  await page.getByRole('button', { name: 'Share', exact: true }).click();
+  const share = page.locator('dialog[open]');
+  await expect(share).toBeInViewport({ ratio: 1 });
+  await share.getByRole('button', { name: 'More formats' }).click();
+  await inside('More formats');
+  await page.keyboard.press('Escape');
+  await expect(share).toHaveCount(0);
   // At the edges of the tab.
   const tab = (await page.locator('#score').boundingBox())!;
   const bars = await page.evaluate(() => {

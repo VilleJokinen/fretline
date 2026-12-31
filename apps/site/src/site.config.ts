@@ -1,8 +1,8 @@
 /**
  * Everything that changes when the product is named, priced or hosted lives here.
  * Pages read these values; nothing else in the site hard-codes a name, domain, email,
- * URL or price. The name and the support address are the exceptions: the app needs them too, so they
- * are set in product-name.ts and support-address.ts at the repository root.
+ * URL or price. The name, the support address and the plans are the exceptions: the app needs them too, so
+ * they are set in product-name.ts, support-address.ts and plans.ts at the repository root.
  */
 import { PUBLIC_NAME } from '../../../product-name.ts';
 
@@ -39,75 +39,10 @@ export const LINKS = {
   macWaitlistEndpoint: '',
 } as const;
 
-export const CURRENCY = '€';
+/** What the plans cost and hold: set in plans.ts at the repository root, because the app shows it too. */
+export { CURRENCY, LAUNCH_OFFER, type Plan, PLANS, price, PRICES } from '../../../plans.ts';
 /** ISO 4217 code of CURRENCY, for structured data. */
 export const CURRENCY_CODE = 'EUR';
-
-/** Prices in whole euros. LAUNCH_OFFER switches the Pro launch price on and off. */
-export const PRICES = {
-  pro: 29,
-  proLaunch: 24,
-  bandsYearly: 36,
-  bandsMonthly: 4,
-} as const;
-
-export const LAUNCH_OFFER = true;
-
-export interface Plan {
-  id: 'free' | 'pro' | 'bands';
-  name: string;
-  /** Short line under the name. */
-  blurb: string;
-  features: string[];
-}
-
-/**
- * What each plan includes. DRAFT: confirm before launch.
- * Songs are never locked behind a plan, and loop and speed are never paywalled: keep both promises
- * in every version of this list.
- */
-export const PLANS: Plan[] = [
-  {
-    id: 'free',
-    name: 'Free',
-    blurb: 'Write, play and practise. No account, no time limit.',
-    features: [
-      'Tab editor for guitar, bass, drums and keys',
-      'Import Guitar Pro, MusicXML and alphaTex files',
-      'Export every song as Guitar Pro or MIDI',
-      'Player with a mixer, solo and mute per track',
-      'Loop any bars, slow them down, and count in',
-      'Speed trainer: it raises the tempo after each run of good passes',
-      'Optional Claude connection: Claude writes and edits songs with you',
-      'Windows app and the browser version',
-    ],
-  },
-  {
-    id: 'pro',
-    name: 'Pro',
-    blurb: 'Pay once, keep it. Works offline after one sign-in.',
-    features: [
-      'Everything in Free',
-      'Record takes from your audio interface',
-      'Export the mix and each track as WAV',
-      'Write a take as tab',
-      'Practice history and stats: time, clean tempo and progress per section',
-      'Exercises built from your practice stats',
-    ],
-  },
-  {
-    id: 'bands',
-    name: 'Bands',
-    blurb: 'One payment covers the whole band.',
-    features: [
-      'Hosted shared songs for your band',
-      'Edit the same song live with your bandmates',
-      'Shared recorded takes everyone can hear',
-      'Invite bandmates with a link',
-      'Cloud backup of your own songs (not recordings), for the member who pays',
-    ],
-  },
-];
 
 /** One row of the detailed plan comparison (/pricing/compare/). `true` = included, a string = included with a note. */
 export interface CompareRow {
@@ -224,7 +159,3 @@ export const SYSTEM_REQUIREMENTS = {
     'For recording: allow microphone access when the browser asks',
   ],
 } as const;
-
-export function price(amount: number): string {
-  return `${CURRENCY}${amount}`;
-}

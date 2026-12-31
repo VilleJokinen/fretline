@@ -115,7 +115,7 @@
       {#if app.account.status === 'signedOut'}
         <p>
           You’re signed out. This device keeps the band, but another one can’t get it without signing in.
-          <button class="link" onclick={() => ((app.settingsPage = 'account'), (app.settingsOpen = true))}>Sign in</button>
+          <button class="link" onclick={() => app.openSettings('account')}>Sign in</button>
         </p>
       {/if}
     </section>

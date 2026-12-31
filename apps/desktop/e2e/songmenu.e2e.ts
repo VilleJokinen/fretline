@@ -105,6 +105,8 @@ test('the search finds what once had another name', async ({ page }) => {
     ['auto-align', 'Line up with the tab'],
     ['transcribe', 'Write it as tab'],
     ['invite', 'Share'],
+    ['share as .fretline', 'Share'],
+    ['invite link', 'Share'],
     ['make shared', 'Share'],
   ] as const) {
     await page.keyboard.press('Control+k');
@@ -113,7 +115,9 @@ test('the search finds what once had another name', async ({ page }) => {
     if (was !== 'make shared') await page.keyboard.press('Escape');
   }
   await page.keyboard.press('Enter');
-  await expect(page.getByRole('menu', { name: 'Share' }).getByRole('menuitem', { name: 'With your band' })).toBeFocused();
+  await expect(
+    page.getByRole('dialog', { name: `Share ${TITLE}` }).getByRole('button', { name: 'Start a band with this song' }),
+  ).toBeFocused();
 });
 
 test.describe('on a phone', () => {

@@ -3,7 +3,7 @@
 //   bun licenses/notices.ts <desktop|web|mcp> <out-dir>
 //
 // writes THIRD_PARTY_NOTICES.txt (shipped next to the program) and notices.json (read by
-// Settings → About → Licences). The Vite build and the MCP release script call writeNotices()
+// Settings → About and updates → Licences). The Vite build and the MCP release script call writeNotices()
 // directly. Fails if a shipped component's licence is not on the allowlist in licenses/spdx.ts.
 
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -178,8 +178,8 @@ const EXTRAS: Extra[] = [
 
 /** Optional downloads: not part of the build, listed so users know what they get. */
 const OPTIONAL: Record<Flavour, string[]> = {
-  desktop: ['GeneralUser GS SoundFont (Settings → Audio, optional download): GeneralUser GS License v2.0, shipped with its licence file.'],
-  web: ['GeneralUser GS SoundFont (Settings → Audio, optional download): GeneralUser GS License v2.0, served with its licence file.'],
+  desktop: ['GeneralUser GS SoundFont (Settings → Sound, optional download): GeneralUser GS License v2.0, shipped with its licence file.'],
+  web: ['GeneralUser GS SoundFont (Settings → Sound, optional download): GeneralUser GS License v2.0, served with its licence file.'],
   mcp: [],
 };
 

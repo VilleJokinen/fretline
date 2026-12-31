@@ -104,14 +104,14 @@ Run in Safari (latest, and 16.4 if a Mac with it is at hand), then once in Chrom
 **Audio and recording**
 
 - [ ] The first press of Play makes sound (AudioContext resumed by the gesture); playback stays in sync with the cursor over a 3-minute song.
-- [ ] Settings → Audio latency calibration works; compare the sync with Chrome on the same Mac (Safari reports no output latency).
+- [ ] Settings → Recording → Sound and picture → Line them up works; compare the sync with Chrome on the same Mac (Safari reports no output latency).
 - [ ] Recording popover: the browser-recording note shows; the microphone prompt appears; the input list names the devices after permission; a USB interface works; the tuner reacts.
 - [ ] Record a take over a looping section, calibrate the input latency, record again: the take lines up after calibration. Note the measured latency for the docs.
 - [ ] Mono input (built-in mic) and a stereo interface with Channel set to Left and Right.
 - [ ] Export WAV: the files download (no folder picker in Safari).
 - [ ] Transcribe a take to tab (Experimental): the model downloads and finishes; note the time for a 30-second take.
 - [ ] Import backing clips: MP3, M4A, WAV and FLAC work; an `.ogg` file gives the "can't decode Ogg" message rather than "damaged".
-- [ ] Download the sound pack (Settings → Audio) and play with it; reload and it is still there.
+- [ ] Download the sound pack (Settings → Sound) and play with it; reload and it is still there.
 
 **Everything else**
 

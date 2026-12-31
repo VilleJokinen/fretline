@@ -57,5 +57,5 @@ Every setting above, tested one by one. Links from other places to a certain sec
 
 ## Done when
 
-- No window scrolls at 1440 × 900 except Shortcuts and Licences.
+- No window scrolls at 1440 × 900 except Shortcuts and Licences, and a list that grows with the song (many versions in History, Harmonize's chords, many tracks): it may scroll inside, while the heading and the buttons stay.
 - Nobody has to know what `.fretline` means to send a song to a friend.

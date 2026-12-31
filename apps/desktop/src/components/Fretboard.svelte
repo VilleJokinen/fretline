@@ -75,8 +75,18 @@
     dirty = true;
   });
 
+  // A canvas keeps its own colours in a Windows contrast theme, where the page around it has the system's: it asks for them itself.
+  const forced = matchMedia('(forced-colors: active)');
+  const SYSTEM = {
+    colors: { page: 'Canvas', fret: 'CanvasText', nut: 'CanvasText', string: 'CanvasText', dot: 'CanvasText', dim: 'CanvasText', ink: 'CanvasText' },
+    // Now is filled, next is an outline. The colours of parts and strings would have to be read against any page.
+    paint: (): NotePaint => ({ fill: 'Highlight', on: 'HighlightText', line: 'Highlight' }),
+    strings: null,
+  };
+
   /** The theme's colours, read when something is drawn. */
   function look(track: NoteTrack) {
+    if (forced.matches) return SYSTEM;
     const cs = getComputedStyle(document.documentElement);
     const v = (n: string) => cs.getPropertyValue(n).trim();
     const colors: FretboardColors = {
@@ -157,9 +167,14 @@
       dirty = true;
     });
     if (wrap) ro.observe(wrap);
+    // Another contrast theme, or one that is switched on: it says so by its light or dark side too.
+    const queries = [forced, matchMedia('(prefers-color-scheme: dark)'), matchMedia('(prefers-contrast: more)')];
+    const redraw = () => (dirty = true);
+    for (const q of queries) q.addEventListener('change', redraw);
     raf = requestAnimationFrame(frame);
     return () => {
       ro.disconnect();
+      for (const q of queries) q.removeEventListener('change', redraw);
       cancelAnimationFrame(raf);
     };
   });

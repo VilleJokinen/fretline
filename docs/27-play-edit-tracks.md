@@ -113,7 +113,7 @@ M0–M4 is about a week of work in PRs of 1–2 days each.
 ## Risks
 
 - **Re-render on every mode switch.** One alphaTab instance re-renders between Play's tracks and Edit's one track. Measured in M0; fallback is a second alphaTab for Edit (≈ double memory for the score).
-- **Recording discoverability.** Moving the Record panel's setup to an Input popover in Tracks hides the tuner and latency a bit; the palette and Settings → Audio link to it.
+- **Recording discoverability.** Moving the Record panel's setup to an Input popover in Tracks hides the tuner and latency a bit; the search and Settings → Recording lead to it.
 - **e2e churn.** Many e2e tests click the Edit button or the Record panel; M0 updates them first.
 - **Muscle memory.** E and Esc change meaning slightly; shortcut help and a one-time hint cover it.
 

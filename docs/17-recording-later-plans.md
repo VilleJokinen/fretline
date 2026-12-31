@@ -50,7 +50,7 @@ The click path includes the output latency, which a real take also has to wait f
 
 ## MP3 / FLAC export
 
-**Status.** FLAC is built (Settings → General → Exports → Export format, default WAV). MP3 is not, see below.
+**Status.** FLAC is built (Settings → Recording → Export format, default WAV). MP3 is not, see below.
 
 **Scope.** The export dialog gets a format choice for stems and the mix. WAV stays the default and the only format used for takes inside the library. (Shared takes travel to the sync server as FLAC and are stored as WAV again on arrival, [ADR-0015](adr/0015-flac-for-shared-takes.md).)
 

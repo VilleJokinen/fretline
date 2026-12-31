@@ -89,6 +89,10 @@ export interface LibraryBackend {
   saveExport?(fileName: string, bytes: Uint8Array, folder: string | null): Promise<string>;
 }
 
+/** Whether a song can be saved as one file: the browser version has the one way, the desktop app the other. */
+export const savesBundles = (library: Pick<LibraryBackend, 'saveBundle' | 'shareBundle'>): boolean =>
+  !!(library.saveBundle || library.shareBundle);
+
 export interface ShareRequest {
   id: string;
   /** The song file's name inside the bundle (`song.json`, `source.gp`, ...). */

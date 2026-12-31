@@ -26,19 +26,26 @@ const missing = (page: Page) =>
     return files.filter((_, i) => !kept[i]);
   });
 
-/** Pick a file type in the open dialog, export, and return the download. */
+/** Choose a format in the open window, save, and return the download. The first two have a button, the rest are in a menu. */
 async function save(page: Page, type: string): Promise<{ name: string; bytes: Buffer }> {
-  const dialog = page.getByRole('dialog', { name: /^Export / });
-  await dialog.getByRole('radio', { name: type }).check();
+  const dialog = page.getByRole('dialog', { name: /^Share / });
+  const button = dialog.getByRole('button', { name: type, exact: true });
+  // Which of the two it is can only be asked once the window is there.
+  await expect(dialog.getByRole('button', { name: 'MIDI', exact: true })).toBeVisible();
+  if (await button.count()) await button.click();
+  else {
+    await dialog.getByRole('button', { name: 'More formats' }).click();
+    await page.getByRole('menuitemradio', { name: type }).click();
+  }
   const download = page.waitForEvent('download');
-  await dialog.getByRole('button', { name: 'Export', exact: true }).click();
+  await dialog.getByRole('button', { name: `Save as ${type}` }).click();
   const d = await download;
   await expect(dialog).toBeHidden();
   return { name: d.suggestedFilename(), bytes: readFileSync(await d.path()) };
 }
 
 async function exportFromMenu(page: Page, title: string, type: string) {
-  await songs.menu(page, title, 'Export');
+  await songs.menu(page, title, 'Share');
   return save(page, type);
 }
 
@@ -59,7 +66,7 @@ test('own songs and demos export to every format without asking any server', asy
   const gp = await exportFromMenu(page, TITLE, 'Guitar Pro');
   expect(gp.name).toBe(`${TITLE}.gp`);
   expect(gp.bytes.subarray(0, 2).toString()).toBe('PK');
-  await expect(page.locator('.toast')).toContainText(`Exported ${TITLE}`);
+  await expect(page.locator('.toast')).toContainText(`Saved ${TITLE}`);
   const midi = await exportFromMenu(page, TITLE, 'MIDI');
   expect(midi.bytes.subarray(0, 4).toString()).toBe('MThd');
   const tex = await exportFromMenu(page, TITLE, 'alphaTex');
@@ -76,6 +83,12 @@ test('own songs and demos export to every format without asking any server', asy
   await expect.poll(() => app(page, 'a.current?.format')).toBe('gp');
   await expect.poll(() => app(page, 'a.score?.title')).toBe(TITLE);
   expect(await app(page, 'a.score.tracks.length')).toBe(JSON.parse(readFileSync(FIXTURE, 'utf8')).tracks.length);
+  // That one is saved as the file it is, and as MIDI.
+  const share = page.getByRole('button', { name: 'Share', exact: true });
+  await share.click();
+  expect((await save(page, 'Guitar Pro')).bytes.equals(gp.bytes)).toBe(true);
+  await share.click();
+  expect((await save(page, 'MIDI')).bytes.subarray(0, 4).toString()).toBe('MThd');
 });
 
 test('works with no connection, even the first time', async ({ browser }) => {

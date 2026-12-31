@@ -30,10 +30,7 @@
       {
         kind: 'action',
         label: 'Another number',
-        run: () => {
-          app.settingsPage = 'practice';
-          app.settingsOpen = true;
-        },
+        run: () => app.openSettings('practice'),
       },
       ...(now ? ([{ kind: 'separator' }, { kind: 'action', label: 'No daily goal', run: () => app.setDailyMinutes(0) }] as MenuItem[]) : []),
     ];

@@ -1,4 +1,4 @@
-// Download my data and Delete account in Settings → Account, against the local sync server
+// Download my data and Delete account in Settings → Account and plan, against the local sync server
 // (e2e/sync.ts): the file is readable, and the songs on the device stay. Runs in CI, locally with E2E_SYNC=1.
 import { expect, test } from '@playwright/test';
 import { readFileSync } from 'node:fs';
@@ -18,7 +18,7 @@ test('download my data, then delete the account: the songs stay', async ({ brows
   await expect.poll(async () => (await titles()).length).toBeGreaterThan(0);
   const before = await titles();
 
-  const dialog = await openSettings(p, 'Account');
+  const dialog = await openSettings(p, 'Account and plan');
   const download = p.waitForEvent('download');
   await dialog.getByRole('button', { name: 'Download my data' }).click();
   const file = await download;
@@ -27,10 +27,11 @@ test('download my data, then delete the account: the songs stay', async ({ brows
   expect(text.split('\n').length).toBeGreaterThan(10);
   expect(JSON.parse(text)).toMatchObject({ account: { email }, sessions: [{}], rooms: [], backup: {} });
 
+  await dialog.getByRole('button', { name: 'Delete account' }).click();
   await expect(dialog.getByText('Shared songs you own pass to')).toBeVisible();
   clearRateLimits();
   const mailed = lastCode(email)!.count;
-  await dialog.getByRole('button', { name: 'Delete account…' }).click();
+  await dialog.getByRole('button', { name: 'Mail me a code to delete it' }).click();
   await expect.poll(() => lastCode(email)!.count).toBeGreaterThan(mailed);
   await dialog.getByLabel('Delete code').fill(lastCode(email)!.code);
   await dialog.getByRole('button', { name: 'Delete my account' }).click();

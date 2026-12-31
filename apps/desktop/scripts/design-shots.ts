@@ -14,9 +14,10 @@
  *   01     first visit
  *   02-05  Play, your own song (menus, Edit, Tracks), windows and Settings, at 1440 x 900, dark
  *   06-08  Play, Edit, Tracks, song list, a window (Share) and Settings: in light, at 1024 x 640, at 375 x 812
- *          (a phone has no Edit, so the picture shows what the app says, and no Tracks, so it shows the takes)
+ *          (Settings is the window over a song there; a phone has no Edit, so the picture shows what the app says, and no Tracks, so it shows the takes)
  *   06b    the player's menus, the pop-ups of the dock and the search with something typed
  *   02, 06-08 focus, strip, highway, fretboard: the player's views, also with the question, the count-in, a take and string colours
+ *          (until step 11 the sections had other names: look was general, sound audio, bands sharing, and help is in about)
  *   05b    the pages: Home, All songs, a band and a first visit, and one notice in a song
  *   08b    Edit's toolbar, dock and saved state, on each kind of track and in each size
  *   09     the band
@@ -27,7 +28,8 @@
  *
  * 01-first-after-close and 08-phone-after are the first visit's song. (Until step 5 they showed what was behind the welcome.)
  * The build knows no sync server, so 04-dialogs-join, 04-dialogs-startband and 05-settings-account show what a
- * build without one shows. Only the 09 pictures use a server, the local one.
+ * build without one shows. Only the 09 pictures use a server, the local one. 04-dialogs-upgrade and the 04-dialogs-join-* set an
+ * address where nobody answers and a made-up account, and 08-phone-deletetake a take that the band has.
  *
  * Two runs on one computer give the same files, byte for byte, except those named -recording and -countin, which are taken
  * while a take is being recorded or the count-in is heard. The 09 pictures say "just now" only when the computer's clock is past
@@ -472,6 +474,14 @@ const editorWindow = (flag: string) =>
   });
 add('03-own-tracksetup', editorWindow('trackSetupOpen'));
 add('03-own-songinfo', editorWindow('songInfoOpen'));
+add(
+  '03-own-tracksetup-hand',
+  then(async (page) => {
+    await edit(page);
+    await app(page, 'a.trackSetupOpen = true;');
+    await page.getByRole('dialog').getByLabel('Guitar tuning').selectOption('Another tuning');
+  }),
+);
 add('03-own-tracks-empty', run("a.setMode('tracks');", { noTakes: true }));
 add(
   '03-own-tracks-recording',
@@ -532,17 +542,112 @@ const windows: [string, string][] = [
   ['newsong', "a.run('newSong');"],
   ['palette', 'a.paletteOpen = true;'],
   ['shortcuts', 'a.helpOpen = true;'],
-  ['upgrade', "a.proGating = true; a.requirePro('recording');"],
+  // With a server that no one answers at: a version without accounts has no price to show.
+  ['upgrade', "a.updateSettings((s) => (s.sharing.server = 'http://127.0.0.1:9')); a.proGating = true; a.requirePro('recording');"],
+  ['upgrade-progress', "a.updateSettings((s) => (s.sharing.server = 'http://127.0.0.1:9')); a.proGating = true; a.requirePro('stats');"],
   ['export', 'a.openExport(a.current);'],
-  ['share', 'await a.openShare(a.current);'],
+  ['share', 'a.openShare(a.current);'],
+  ['share-offline', 'a.online = false; a.openShare(a.current);'],
   ['startband', 'a.shared.start(a.current);'],
   ['join', 'a.shared.joinOpen = true;'],
   ['history', 'await a.openHistory();'],
 ];
 for (const [name, code] of windows) add(`04-dialogs-${name}`, run(code));
 
-for (const s of ['general', 'audio', 'practice', 'backup', 'claude', 'account', 'sharing', 'shortcuts', 'help', 'about'])
-  add(`05-settings-${s}`, run(`a.settingsPage = '${s}'; a.settingsOpen = true;`));
+/** Presses a button of the open window. */
+const press = (page: Page, name: string) => page.getByRole('dialog').getByRole('button', { name, exact: true }).click();
+/** A made-up account and invite link. Nobody answers at that address, so nothing is sent. */
+const SERVER = 'http://127.0.0.1:9';
+const signedIn = `a.updateSettings((s) => { s.sharing.server = '${SERVER}'; s.profile.name = 'Robin'; }); a.account.refresh = async () => {};
+  a.account.saved = { accountId: 'acc', email: 'robin@example.com', server: '${SERVER}', cert: '' }; a.account.status = 'signedIn'; a.account.email = 'robin@example.com';`;
+const invited = `a.shared.pendingLink = 'https://example.com/?invite#s=${encodeURIComponent(SERVER)}&r=${'b'.repeat(64)}&i=${'x'.repeat(24)}&n=Mika&t=Harbour%20Lights'; a.shared.joinOpen = true;`;
+const joining: [string, string][] = [
+  ['link', `${signedIn} ${invited}`],
+  ['signin', `a.updateSettings((s) => { s.sharing.server = '${SERVER}'; s.profile.name = ''; }); ${invited}`],
+  ['offline', `${signedIn} a.online = false; ${invited}`],
+  [
+    'expired',
+    `${signedIn} ${invited} await new Promise((r) => setTimeout(r, 500)); a.shared.errorStatus = 403; a.shared.error = 'This invite has expired or been used up.';`,
+  ],
+  [
+    'already',
+    `${signedIn} a.shared.list = [{ id: 'shared-0', server: '${SERVER}', room: '${'b'.repeat(64)}', song: 's0', key: 'k', title: 'Harbour Lights', role: 'editor', me: 'me', addedAt: 1, seen: 1, latest: 1, band: { owner: 'Mika', color: '#e07bb5', members: 3 } }]; ${invited}`,
+  ],
+];
+for (const [name, code] of joining) add(`04-dialogs-join-${name}`, run(code));
+
+const newBass = async (page: Page) => {
+  await app(page, "a.run('newSong');");
+  await press(page, 'Bass');
+  await page.getByRole('dialog').getByLabel('Tuning').selectOption('Drop D');
+  await page.getByRole('dialog').getByLabel('Meter').selectOption('3/4');
+};
+add('04-dialogs-newsong-bass', then(newBass));
+add('06-light-newsong', then(newBass, { options: LIGHT }));
+add('07-small-newsong', then(newBass, { options: SMALL }));
+add('04-dialogs-tags', run('a.tagsEntry = a.current;'));
+/** A song with a few versions behind it, by you and by Claude. */
+const history = async (page: Page) => {
+  await app(
+    page,
+    `const changes = [
+      (s) => (s.sections[1].bars[2].tracks.gtr = { beats: [{ d: 1, notes: [{ s: 6, f: 3 }] }] }),
+      (s) => ((s.tempo = 124), (s.meta.artist = 'Night Ferry and friends')),
+      (s) => s.tracks.push({ id: 'keys', name: 'Organ', kind: 'keys' }),
+      (s) => (s.tracks[1].tuning = ['G2', 'D2', 'A1', 'D1']),
+    ];
+    for (const [i, change] of changes.entries()) {
+      const now = await a.library.read(a.current.id);
+      const song = JSON.parse(typeof now.data === 'string' ? now.data : new TextDecoder().decode(now.data));
+      change(song);
+      const revision = song.meta.revision ?? 1;
+      Object.assign(song.meta, { updatedBy: i === 2 ? 'claude' : 'user', revision: revision + 1, updatedAt: new Date(Date.now() - (4 - i) * 47 * 6e4).toISOString() });
+      await a.library.saveSong(a.current.id, JSON.stringify(song), revision, false);
+    }
+    await a.openHistory();`,
+  );
+  await page.getByText('Added Organ').waitFor();
+};
+add('04-dialogs-history-changes', then(history));
+add('06-light-history', then(history, { options: LIGHT }));
+add('08-phone-history', then(history, { options: PHONE }));
+const harmonize = async (page: Page) => {
+  await edit(page);
+  await app(page, 'a.updateSettings((s) => (s.display.harmonize = true)); a.openHarmonize();');
+  await page.getByRole('dialog').getByLabel('Put it on').waitFor();
+};
+add('04-dialogs-harmonize', then(harmonize));
+add(
+  '04-dialogs-harmonize-save',
+  then(async (page) => {
+    await harmonize(page);
+    await page.getByRole('dialog').getByLabel('Key of Intro').fill('G');
+    await press(page, 'Harmonize');
+  }),
+);
+/** Deleting a take that the band has too. */
+const deleteTake = async (page: Page) => {
+  await app(page, 'a.rec.deletesForEveryone = () => true; a.takesOpen = true;');
+  await page
+    .getByRole('dialog')
+    .getByRole('button', { name: /^Delete/ })
+    .first()
+    .click();
+};
+add('08-phone-deletetake', then(deleteTake, { options: PHONE }));
+
+// Settings over the song: a window.
+const sections = ['look', 'sound', 'practice', 'recording', 'shortcuts', 'account', 'bands', 'backup', 'claude', 'about', 'advanced'];
+for (const s of sections) add(`05-settings-${s}`, run(`a.openSettings('${s}');`));
+// The same from a page, where it is a page itself. Two sections are enough: both show the same content.
+for (const s of ['look', 'practice'])
+  add(
+    `05-settings-page-${s}`,
+    then(async (page) => {
+      await songs(page);
+      await app(page, `a.openSettings('${s}');`);
+    }),
+  );
 
 // The main screens again in light, in a small window and on a phone. Where a screen isn't there (Edit on a
 // phone), the picture shows what the app does instead.
@@ -551,7 +656,7 @@ const screens: [string, (page: Page) => Promise<unknown>][] = [
   ['edit', edit],
   ['tracks', (page) => app(page, "a.setMode('tracks');")],
   ['songs', songs],
-  ['window', (page) => app(page, 'await a.openShare(a.current);')],
+  ['window', (page) => app(page, 'a.openShare(a.current);')],
   ['settings', (page) => app(page, 'a.settingsOpen = true;')],
 ];
 for (const [screen, steps] of screens) {
@@ -572,6 +677,7 @@ const BAND_VIEWS: [string, string | null][] = [
   ['09-band-play', "a.shared.rename(a.shared.conn.shared.room, 'Night Ferry');"],
   ['09-band-people', null],
   ['09-band-notes', 'a.shared.showNotes(a.shared.notes[1].bar); a.noteHere();'],
+  ['09-band-share', 'a.closePanel(); a.openShare(a.current);'],
   // A link of the server's own would be different every time, and the list of links shows real dates.
   [
     '09-band-invite',

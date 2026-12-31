@@ -162,16 +162,17 @@ describe('from the app, with no server, account or plan', () => {
       pro: { owned: false },
       proGating: true,
       recorderBackend: null,
+      readForShare: async () => {},
       current: null,
       exportBusy: false,
-      exportEntry: null,
+      share: null,
       drafts: { viewing: () => false },
-      shared: { byId: (id: string) => ({ id }), live: () => null, cached: async (id: string) => cache.get(id) ?? null },
+      shared: { asked: () => {}, byId: (id: string) => ({ id }), live: () => null, cached: async (id: string) => cache.get(id) ?? null },
       notify: (m: string) => void messages.push(m),
       ...over,
     };
     const P = App.prototype as unknown as Record<string, (...a: unknown[]) => unknown>;
-    for (const k of ['openExport', 'exportSong', 'readShared']) host[k] = (...a: unknown[]) => P[k]!.apply(host, a);
+    for (const k of ['openExport', 'openShare', 'exportSong', 'readShared']) host[k] = (...a: unknown[]) => P[k]!.apply(host, a);
     const run = async (e: SongEntry, kind: ExportKind) => {
       (host.openExport as (e: SongEntry) => void)(e);
       await (host.exportSong as (k: ExportKind) => Promise<void>)(kind);
@@ -189,7 +190,7 @@ describe('from the app, with no server, account or plan', () => {
       const a = setup();
       for (const o of exportOptions(e)) await a.run(e, o.kind);
       expect(a.saved.map((s) => s.name)).toEqual(['My Song.gp', 'My Song.mid', 'My Song.atex', 'My Song.json']);
-      expect(a.messages.every((m) => m.startsWith('Exported My Song: '))).toBe(true);
+      expect(a.messages.every((m) => m.startsWith('Saved My Song: '))).toBe(true);
       expect(read(a.saved[0]!.bytes).tracks[0]!.tuning).toEqual(validate(SONG).song!.tracks[0]!.tuning!);
       expect(played(text(a.saved[3]!.bytes))).toEqual(played(SONG));
       expect(requests).toBe(0);

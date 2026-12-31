@@ -264,15 +264,36 @@ test('every settings section fits the dialog at the minimum window size', async 
   const dialog = page.locator('dialog[open]');
   const nav = dialog.getByRole('navigation', { name: 'Settings sections' });
   // The dialog's code loads on the first click, and allTextContents() doesn't wait.
-  await expect(nav.getByRole('button', { name: 'General', exact: true })).toBeVisible();
+  await expect(nav.getByRole('button', { name: 'Look', exact: true })).toBeVisible();
   const names = await nav.getByRole('button').allTextContents();
-  expect(names.map((n) => n.trim())).toEqual(expect.arrayContaining(['General', 'Audio', 'Practice', 'Backup', 'Claude', 'Shortcuts']));
-  // Updates only exist in the desktop app; Claude is listed to say it needs the desktop app.
-  expect(names.map((n) => n.trim())).not.toContain('Updates');
+  // Claude is listed to say it needs the desktop app.
+  expect(names.map((n) => n.trim())).toEqual([
+    'Look',
+    'Sound',
+    'Practice',
+    'Recording',
+    'Shortcuts',
+    'Account and plan',
+    'Bands',
+    'Backup',
+    'Claude',
+    'About and updates',
+    'Advanced',
+  ]);
+  // Checking for updates is only in the desktop app.
+  await nav.getByRole('button', { name: 'About and updates' }).click();
+  await expect(dialog.getByRole('button', { name: 'Report a problem' })).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Check now' })).toHaveCount(0);
   for (const name of names) {
     await nav.getByRole('button', { name: name.trim(), exact: true }).click();
     await expect(dialog.getByRole('heading', { level: 3 })).toHaveText(name.trim());
-    if (name.trim() === 'Audio') await dialog.getByRole('button', { name: 'Calibrate…' }).click();
+    // Nothing to scroll, but in the one long list.
+    if (name.trim() !== 'Shortcuts')
+      expect(await dialog.locator('.body').evaluate((el) => el.scrollHeight - el.clientHeight), name).toBe(0);
+    if (name.trim() === 'Recording') {
+      await dialog.getByRole('button', { name: 'Line them up' }).click();
+      await expect(dialog.getByRole('button', { name: 'Start click' })).toBeVisible();
+    }
     const box = (await dialog.boundingBox())!;
     expect(box.x).toBeGreaterThanOrEqual(0);
     expect(box.y).toBeGreaterThanOrEqual(0);
@@ -578,9 +599,9 @@ test('adds a SoundFont in settings, plays with it, and goes back to the built-in
   const sonivox = readFileSync(join(import.meta.dirname, '../public/soundfont/sonivox.sf2'));
   await openSong(page, 'Glass Harbor');
   await openSettings(page);
-  await page.getByRole('button', { name: 'Audio', exact: true }).click();
+  await page.getByRole('button', { name: 'Sound', exact: true }).click();
   const chooser = page.waitForEvent('filechooser');
-  await page.getByRole('button', { name: 'Add a SoundFont…' }).click();
+  await page.getByRole('button', { name: 'Add a SoundFont' }).click();
   await (await chooser).setFiles({ name: 'My Sounds.sf2', mimeType: 'application/octet-stream', buffer: sonivox });
   const sounds = page.getByRole('radiogroup', { name: 'Sounds' });
   await expect(sounds.getByRole('radio', { name: /My Sounds/ })).toBeChecked();
@@ -603,7 +624,7 @@ test('the reverb setting routes playback through the reverb bus', async ({ page 
   // Until the sounds are there Space only says so.
   await expect.poll(() => page.evaluate(() => (window as any).fretline.soundFontReady), { timeout: 15_000 }).toBe(true);
   await openSettings(page);
-  await page.getByRole('button', { name: 'Audio', exact: true }).click();
+  await page.getByRole('button', { name: 'Sound', exact: true }).click();
   await page.getByRole('slider', { name: 'Reverb' }).fill('0.5');
   await expect.poll(() => page.evaluate(() => (window as any).fretline.settings.audio.reverb)).toBe(0.5);
   await page.keyboard.press('Escape');
@@ -682,13 +703,13 @@ test.describe('context menus', () => {
     await expect(library(page).locator('.title')).toHaveCount(0);
   });
 
-  test('Edit tags… saves tags that the Tags filter then lists', async ({ page }) => {
+  test('Tags saves tags that the Tags filter then lists', async ({ page }) => {
     const song = JSON.parse(readFileSync(join(FIXTURES, 'valid/minimal.json'), 'utf8'));
     song.meta.title = 'Zz Tag Me';
     await importFile(page, 'tagme.json', JSON.stringify(song));
     await expect.poll(async () => (await state(page)).title).toBe('Zz Tag Me');
     await songs.menu(page, 'Zz Tag Me', 'Tags');
-    await page.getByRole('dialog').getByRole('combobox').fill('Zz Riff, zz-slow');
+    await page.getByRole('dialog').getByLabel('Tags', { exact: true }).fill('Zz Riff, zz-slow');
     await page.keyboard.press('Enter');
     await expect
       .poll(() => page.evaluate(() => (window as any).fretline.entries.find((e: any) => e.title === 'Zz Tag Me')?.tags))

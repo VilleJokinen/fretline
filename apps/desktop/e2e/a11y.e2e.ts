@@ -119,6 +119,18 @@ for (const theme of ['dark', 'light'] as const) {
       const name = (await tabs.nth(i).textContent())!.trim();
       for (const v of await audit(page)) bad.push(`${name}: ${v}`);
     }
+    // What takes the place of a section's content.
+    for (const part of ['recording/picture', 'about/licences', 'about/report', 'about/feedback', 'advanced/server']) {
+      await page.evaluate((p) => (window as any).fretline.openSettings(p), part);
+      await expect(dialog.getByRole('button', { name: /^Back to / })).toBeVisible();
+      for (const v of await audit(page)) bad.push(`${part}: ${v}`);
+    }
+    // The same as a page.
+    await page.evaluate(() => ((window as any).fretline.settingsOpen = false));
+    await songs.show(page);
+    await openSettings(page);
+    await expect(page.locator('#page').getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();
+    for (const v of await audit(page)) bad.push(`Page: ${v}`);
     expect(bad).toEqual([]);
   });
 
@@ -134,11 +146,28 @@ for (const theme of ['dark', 'light'] as const) {
     };
     await check('New song', 'window.fretline.updateSettings((s) => (s.display.tabEditor = true)); window.fretline.newSongOpen = true');
     await check('Song info', 'window.fretline.songInfoOpen = true');
-    await check('Export', 'window.fretline.openExport()');
+    await check('History', 'window.fretline.openHistory()');
+    await check(
+      'Tags',
+      "window.fretline.setSongTags(window.fretline.current, ['riff']); window.fretline.tagsEntry = window.fretline.current",
+    );
+    await check('Join', 'window.fretline.shared.joinOpen = true');
+    await check(
+      'Join, a link that has ended',
+      `window.fretline.shared.pendingLink = 'https://example.com/?invite#s=http%3A%2F%2F127.0.0.1%3A9&r=${'c'.repeat(64)}&i=${'x'.repeat(24)}&n=Mika&t=Low+Ceiling';
+       window.fretline.shared.joinOpen = true;
+       setTimeout(() => Object.assign(window.fretline.shared, { errorStatus: 403, error: 'This invite has expired or been used up.' }), 200);`,
+    );
+    await check('Share', 'window.fretline.openShare()');
+    await check('Share, for another app', 'window.fretline.openExport()');
     await check('Shortcuts', 'window.fretline.helpOpen = true');
     await check('Command palette', 'window.fretline.paletteOpen = true');
-    await check('Upgrade prompt', "window.fretline.upgradeFor = 'recording'");
+    for (const f of ['recording', 'wavExport', 'transcription', 'stats', 'statsExercises'])
+      await check(`Pro, ${f}`, `window.fretline.upgradeFor = '${f}'`);
     await check('Send feedback', "window.fretline.openHelp('feedback')");
+    // It is a part of Settings: Escape went back to its section, and now closes the window.
+    await page.keyboard.press('Escape');
+    await expect(page.locator('dialog[open]')).toHaveCount(0);
     // A song's menu.
     await songs.menu(page, 'A11y E2E');
     await expect(page.getByRole('menu')).toBeVisible();
@@ -185,7 +214,7 @@ for (const theme of ['dark', 'light'] as const) {
     expect(bad).toEqual([]);
   });
 
-  test(`${theme}: Mix, track setup, Harmonize and the editor's details`, async ({ page }) => {
+  test(`${theme}: Mix, Tracks and tuning, Harmonize and the editor's details`, async ({ page }) => {
     await load(page);
     await page.evaluate((t) => {
       const a = (window as any).fretline;
@@ -215,12 +244,27 @@ for (const theme of ['dark', 'light'] as const) {
     }
     await page.evaluate(() => ((window as any).fretline.trackSetupOpen = true));
     await expect(page.getByRole('dialog')).toBeVisible();
-    await check('Track setup');
+    await check('Tracks and tuning');
+    await page
+      .getByRole('dialog')
+      .getByRole('combobox', { name: / tuning$/ })
+      .first()
+      .selectOption('Another tuning');
+    await check('A tuning by hand');
+    await page.keyboard.press('Escape');
     await page.keyboard.press('Escape');
     await expect(page.getByRole('dialog')).toBeHidden();
     await page.evaluate(() => (window as any).fretline.openHarmonize());
     await expect(page.getByRole('dialog')).toBeVisible();
     await check('Harmonize');
+    await page
+      .getByRole('dialog')
+      .getByLabel(/^Key of /)
+      .first()
+      .fill('Gm');
+    await page.getByRole('dialog').getByRole('button', { name: 'Harmonize', exact: true }).click();
+    await expect(page.getByRole('dialog', { name: 'Save the key and chords in the song?' })).toBeVisible();
+    await check('Harmonize, saving the key');
     expect(bad).toEqual([]);
   });
 }

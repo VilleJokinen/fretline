@@ -123,23 +123,20 @@ for (const touch of [false, true])
     });
   });
 
-test('Share has the ways there are, and gives the focus back', async ({ page }) => {
+test('Share is one window with the ways there are, and gives the focus back', async ({ page }) => {
   await open(page);
   const share = page.getByRole('button', { name: 'Share', exact: true });
+  const dialog = page.getByRole('dialog', { name: 'Share Harbour Lights' });
   await share.press('Enter');
-  const menu = page.getByRole('menu', { name: 'Share' });
-  await expect(menu.getByRole('menuitem')).toHaveText(['With your band', 'As a file', 'For another app']);
-  for (const [way, window] of [
-    ['With your band', /with your band/],
-    ['As a file', 'Share Harbour Lights'],
-    ['For another app', 'Export Harbour Lights'],
-  ] as const) {
-    if (!(await menu.isVisible())) await share.press('Enter');
-    await menu.getByRole('menuitem', { name: way }).press('Enter');
-    await expect(page.getByRole('dialog', { name: window })).toBeVisible();
-    await page.keyboard.press('Escape');
-    await expect(share).toBeFocused();
-  }
+  await expect(dialog.getByRole('heading', { level: 3 })).toHaveText(['With your band', 'As a file', 'For another app']);
+  // Each thing that led to a window of its own is a step inside, with a way back; only the last Escape closes.
+  await dialog.getByRole('button', { name: /^(Start a band with this song|Share it with a band)$/ }).press('Enter');
+  await expect(page.locator('dialog[open]').getByRole('button', { name: 'Back', exact: true })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog.getByRole('region', { name: 'As a file' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(share).toBeFocused();
 });
 
 test('the control on the tab: view, zoom and Focus; in Edit the highway says why it can’t', async ({ page }) => {

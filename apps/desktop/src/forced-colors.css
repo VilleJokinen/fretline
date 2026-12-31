@@ -48,23 +48,28 @@
   .note[role],
   .notice-line,
   .card,
-  .sound,
-  .option,
+  .way,
+  .choice,
+  .theme,
+  .picture,
+  .settings .ask,
   .takes,
   .chip,
   .speed[role='group'],
   .acts .draft,
-  .warn-note,
   .warn-box,
   .signin,
   .problem,
+  .trouble,
+  .restored,
+  .empty-tab,
   .stage > .status,
   .fretboard,
   .app:not(.phone, .practice) > main,
   .pages > main,
   .hero,
   button.search,
-  .steps .mark,
+  .trail .mark,
   .segmented,
   .sections li,
   .scroller .block,
@@ -75,7 +80,7 @@
 
   /* On, or the chosen one of several. */
   button.on:not(.loop),
-  button[aria-pressed='true']:not(.loop),
+  button[aria-pressed='true']:not(.loop, .theme),
   button[aria-checked='true'],
   [role='tab'][aria-selected='true'],
   [role='option'][aria-selected='true'],
@@ -83,7 +88,7 @@
   .in.picked,
   .clip-light.on,
   .key.capturing,
-  .steps .mark.done {
+  .trail .mark.done {
     forced-color-adjust: none;
     background: Highlight !important;
     border-color: Highlight !important;
@@ -93,7 +98,7 @@
       button.on,
       button[aria-current],
       button[aria-checked='true'],
-      button[aria-pressed='true'],
+      button[aria-pressed='true']:not(.theme),
       [role='tab'][aria-selected='true'],
       [role='option'][aria-selected='true']
     )
@@ -102,8 +107,11 @@
     border-color: currentColor !important;
     color: inherit !important;
   }
-  .sound.on,
-  .option.on {
+  .settings-window .settings > nav {
+    border-right: 1px solid CanvasText;
+  }
+  .theme[aria-pressed='true'],
+  .choice.on {
     border-color: Highlight !important;
     outline: 1px solid Highlight;
   }
@@ -133,6 +141,11 @@
   }
   .scroller .beat {
     border-color: Highlight !important;
+  }
+
+  /* A new song's empty tab. */
+  .empty-tab :is(.string, .bar-line, .pulse) {
+    background: CanvasText !important;
   }
 
   /* The days of this week, today apart. */
@@ -206,6 +219,7 @@
   .song-part,
   button.loop.on,
   .swatch,
+  .picture,
   .note-mark,
   .dot[style*='background'] {
     forced-color-adjust: none;

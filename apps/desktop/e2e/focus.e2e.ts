@@ -133,6 +133,60 @@ test('the strip has all of its staves in the card, however many tracks are shown
   await expect.poll(zoom).toBe(one);
 });
 
+test('the strip fits again each time another track is shown instead', async ({ page }) => {
+  await open(page);
+  // Low enough that six lines fill the card before the largest size is reached, and four don't.
+  await page.setViewportSize({ width: 1440, height: 700 });
+  await pickView(page, 'Strip');
+  await expect.poll(() => app<number>(page, 'a.zoom')).toBeGreaterThan(1.5);
+  const only = async (track: number) => {
+    await app(page, `a.setParts(new Set([${track}]), new Set([${track}]))`);
+    await expect
+      .poll(() =>
+        app(
+          page,
+          `a.mixer.filter((t) => t.shown).map((t) => t.index).join() === '${track}' && !a.rendering && a.player.drawnScale === a.zoom`,
+        ),
+      )
+      .toBe(true);
+    // It may take a drawing or two more to find its size.
+    await page.waitForTimeout(400);
+    return app<number>(page, 'a.zoom');
+  };
+  const tracks = await app<number[]>(page, 'a.mixer.map((t) => t.index)');
+  const sizes = new Map<number, number>();
+  for (let round = 0; round < 3; round++)
+    for (const t of tracks) {
+      const size = await only(t);
+      if (!sizes.has(t)) sizes.set(t, size);
+      expect(size, `track ${t}, round ${round + 1}`).toBeCloseTo(sizes.get(t)!, 1);
+    }
+  expect(new Set(sizes.values()).size).toBeGreaterThan(1);
+});
+
+test('on the narrowest phones every button in Focus is still 44 px and in the window', async ({ browser }) => {
+  const context = await browser.newContext({
+    viewport: { width: 320, height: 640 },
+    hasTouch: true,
+    isMobile: true,
+    serviceWorkers: 'block',
+  });
+  const page = await context.newPage();
+  await open(page);
+  await app(page, 'void a.togglePracticeMode()');
+  await expect(band(page)).toBeVisible();
+  // The blocks of the map are as wide as their parts are long.
+  const buttons = page.locator('.controls button:visible:not(.sections *)');
+  await expect(buttons.first()).toBeVisible();
+  for (const b of await buttons.all()) {
+    await expect(b).toBeInViewport({ ratio: 1 });
+    const { width, height } = (await b.boundingBox())!;
+    expect(Math.min(width, height), (await b.getAttribute('aria-label')) ?? (await b.innerText())).toBeGreaterThanOrEqual(44);
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  await context.close();
+});
+
 test('the keys keep a place when the button they were on goes away: Fit, and the size in the highway', async ({ page }) => {
   await open(page);
   await focus(page);
