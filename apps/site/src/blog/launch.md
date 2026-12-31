@@ -23,7 +23,7 @@ Plug your guitar or bass into an audio interface, press record, and play along w
 
 ## Practise it until it's tight
 
-Click the part you keep fumbling to loop it. Slow it down. Turn on the speed trainer: after each pass, press G if it was clean, and the tempo climbs as you get it right. The practice stats show the clean tempo for every section, so you know what to work on next and can see the progress.
+Click the part you keep fumbling and press Loop. Slow it down. Turn on the trainer: after each pass, press Good if it was clean, and the tempo climbs as you get it right. Progress shows the clean tempo for every part, so you know what to work on next and can see the progress.
 
 Loops, slowing down and the speed trainer are free, and they always will be.
 

@@ -17,7 +17,7 @@
 {/snippet}
 
 <nav class="side" aria-label="Main">
-  <img src="{import.meta.env.BASE_URL}favicon.svg" alt="" width="40" height="40" />
+  <img src="{import.meta.env.BASE_URL}mark.svg" alt="" width="40" height="40" />
   {@render place('home')}
   {@render place('songs')}
   <h2 id="side-bands">Bands</h2>

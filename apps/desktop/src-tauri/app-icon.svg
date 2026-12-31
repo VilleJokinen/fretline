@@ -1,12 +1,11 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
-  <rect width="1024" height="1024" rx="220" fill="#121417"/>
-  <g stroke="#9aa3ad" stroke-width="18" stroke-linecap="round">
-    <line x1="180" y1="300" x2="844" y2="300"/>
-    <line x1="180" y1="420" x2="844" y2="420"/>
-    <line x1="180" y1="540" x2="844" y2="540"/>
-    <line x1="180" y1="660" x2="844" y2="660"/>
+  <clipPath id="pick">
+    <path d="M878 512C878 560 830 604 758 656C631 744 503 828 391 844C275 860 215 760 215 512C215 264 275 164 391 180C503 196 631 280 758 368C830 420 878 464 878 512Z"/>
+  </clipPath>
+  <rect width="1024" height="1024" rx="236" fill="#17181a"/>
+  <g clip-path="url(#pick)">
+    <rect x="215" y="160" width="168" height="704" fill="#8ec2e0"/>
+    <rect x="423" y="160" width="216" height="704" fill="#f28b6c"/>
+    <rect x="679" y="160" width="199" height="704" fill="#ecc65f"/>
   </g>
-  <line x1="420" y1="210" x2="420" y2="750" stroke="#e69f00" stroke-width="44" stroke-linecap="round"/>
-  <circle cx="610" cy="420" r="62" fill="#56b4e9"/>
-  <circle cx="300" cy="660" r="62" fill="#e69f00"/>
 </svg>

@@ -1,7 +1,9 @@
 ---
 import '../styles/global.css';
+import typeface from '../../../desktop/src/theme/fonts/schibsted-grotesk-latin.woff2?url';
 import Logo from '../components/Logo.astro';
-import { COPYRIGHT_HOLDER, LEGAL_PAGES, NAV, PRODUCT_NAME, SUPPORT_EMAIL } from '../site.config.ts';
+import { FRAME, THEME_CSS } from '../lib/theme.ts';
+import { COPYRIGHT_HOLDER, FOOTER_NAV, LEGAL_PAGES, LINKS, NAV, PRODUCT_NAME, SUPPORT_EMAIL } from '../site.config.ts';
 
 interface Props {
   /** Page title; the product name is appended. Omit on the home page. */
@@ -18,7 +20,8 @@ const { title, description, ogImage = '/og/default.png', noindex = false, jsonLd
 const fullTitle = title ? `${title} · ${PRODUCT_NAME}` : `${PRODUCT_NAME}: write, record and practise songs with your band`;
 const path = Astro.url.pathname;
 const canonical = new URL(path, Astro.site).href;
-const isCurrent = (href: string) => (href === '/' ? path === '/' : path.startsWith(href));
+// "Guide" stands for every guide.
+const isCurrent = (href: string) => path.startsWith(href.startsWith('/guide/') ? '/guide/' : href);
 const year = new Date().getFullYear();
 ---
 
@@ -32,8 +35,10 @@ const year = new Date().getFullYear();
     <link rel="canonical" href={canonical} />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-    <meta name="theme-color" content="#121417" media="(prefers-color-scheme: dark)" />
-    <meta name="theme-color" content="#fbfbfa" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content={FRAME.dark} media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content={FRAME.light} media="(prefers-color-scheme: light)" />
+    <link rel="preload" href={typeface} as="font" type="font/woff2" crossorigin />
+    <style is:inline set:html={THEME_CSS} />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content={PRODUCT_NAME} />
     <meta property="og:title" content={fullTitle} />
@@ -54,174 +59,218 @@ const year = new Date().getFullYear();
     <a class="skip" href="#main">
       Skip to content
     </a>
-    <header class="site-header">
-      <div class="wrap bar">
-        <a class="brand" href="/" aria-label={`${PRODUCT_NAME} home`}>
-          <Logo />
-          <span>{PRODUCT_NAME}</span>
-        </a>
-        <nav aria-label="Main">
-          <ul>
-            {NAV.filter((n) => n.href !== '/').map((n) => (
-              <li>
-                <a href={n.href} aria-current={isCurrent(n.href) ? 'page' : undefined}>
-                  {n.label}
-                </a>
-              </li>
-            ))}
-          </ul>
-        </nav>
-      </div>
+    <header class="wrap top">
+      <a class="brand" href="/" aria-label={`${PRODUCT_NAME} home`}>
+        <Logo />
+        <span>{PRODUCT_NAME}</span>
+      </a>
+      <nav aria-label="Main">
+        <ul>
+          {NAV.map((n) => (
+            <li>
+              <a href={n.href} aria-current={isCurrent(n.href) ? (path === n.href ? 'page' : 'true') : undefined}>
+                {n.label}
+              </a>
+            </li>
+          ))}
+          <li>
+            <a href={LINKS.webApp}>
+              <span>
+                Open in <span class="the">the </span>browser
+              </span>
+            </a>
+          </li>
+        </ul>
+      </nav>
+      <a class="btn download" href={LINKS.windowsInstaller}>
+        <span>
+          Download<span class="for"> for Windows</span>
+        </span>
+      </a>
     </header>
     <main id="main">
       <slot />
     </main>
     <footer class="site-footer">
-      <div class="wrap cols">
-        <div>
-          <a class="brand" href="/">
-            <Logo size={22} />
-            <span>{PRODUCT_NAME}</span>
-          </a>
-          <p class="dim">Tabs, takes and practice for bands.</p>
+      <div class="wrap">
+        <div class="cols">
+          <div>
+            <a class="brand" href="/">
+              <Logo size={30} />
+              <span>{PRODUCT_NAME}</span>
+            </a>
+            <p class="dim">Tabs, takes and practice for bands.</p>
+          </div>
+          <nav aria-label="Product">
+            <h2>Product</h2>
+            <ul>
+              {FOOTER_NAV.map((n) => (
+                <li>
+                  <a href={n.href}>{n.label}</a>
+                </li>
+              ))}
+            </ul>
+          </nav>
+          <nav aria-label="Legal">
+            <h2>Legal</h2>
+            <ul>
+              {LEGAL_PAGES.map((p) => (
+                <li>
+                  <a href={`/legal/${p.slug}/`}>{p.title}</a>
+                </li>
+              ))}
+            </ul>
+          </nav>
+          <div>
+            <h2>Support</h2>
+            <p class="dim">
+              {SUPPORT_EMAIL ? <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a> : 'Support by email isn’t set up yet.'}
+            </p>
+          </div>
         </div>
-        <nav aria-label="Product">
-          <h2>Product</h2>
-          <ul>
-            {[...NAV, { href: '/pricing/compare/', label: 'Compare plans' }, { href: '/press/', label: 'Press kit' }].map((n) => (
-              <li>
-                <a href={n.href}>{n.label}</a>
-              </li>
-            ))}
-          </ul>
-        </nav>
-        <nav aria-label="Legal">
-          <h2>Legal</h2>
-          <ul>
-            {LEGAL_PAGES.map((p) => (
-              <li>
-                <a href={`/legal/${p.slug}/`}>{p.title}</a>
-              </li>
-            ))}
-          </ul>
-        </nav>
-        <div>
-          <h2>Support</h2>
-          <p>{SUPPORT_EMAIL ? <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a> : 'Support by email isn’t set up yet.'}</p>
-        </div>
+        <p class="dim copyright">
+          <span>
+            © {year} {COPYRIGHT_HOLDER}
+          </span>
+          <a href="/licences.txt">Licences of the typeface and icons</a>
+        </p>
       </div>
-      <p class="wrap dim copyright">
-        © {year} {COPYRIGHT_HOLDER}
-      </p>
     </footer>
   </body>
 </html>
 
 <style>
-  .site-header {
-    position: sticky;
-    top: 0;
-    z-index: 5;
-    background: color-mix(in srgb, var(--bg) 88%, transparent);
-    backdrop-filter: blur(10px);
-    border-bottom: 1px solid var(--border);
-  }
-  .bar {
+  .top {
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    gap: 1rem;
-    min-height: 3.75rem;
     flex-wrap: wrap;
+    gap: 0 1.125rem;
+    min-height: 4.75rem;
+    padding-block: 0.75rem;
   }
   .brand {
     display: inline-flex;
     align-items: center;
-    gap: 0.55rem;
-    color: var(--text);
+    gap: 0.875rem;
+    min-height: 2.75rem;
+    font-size: 1.1875rem;
     font-weight: 700;
-    font-size: 1.1rem;
     text-decoration: none;
-    min-height: 44px;
   }
-  .site-header nav ul {
+  .top nav {
+    margin-left: auto;
+  }
+  .top ul {
     display: flex;
-    gap: 0.25rem;
-    list-style: none;
+    flex-wrap: wrap;
     margin: 0;
     padding: 0;
-    flex-wrap: wrap;
+    list-style: none;
   }
-  .site-header nav a {
+  .top nav a {
     display: inline-flex;
     align-items: center;
-    min-height: 44px;
-    padding: 0 0.7rem;
-    border-radius: 6px;
-    color: var(--text-dim);
+    min-height: 2.75rem;
+    padding: 0 0.9375rem;
+    color: var(--dim);
+    font-size: 0.9375rem;
     text-decoration: none;
-    font-weight: 500;
   }
-  .site-header nav a:hover {
-    color: var(--text);
-    background: var(--surface2);
+  .top nav a:hover,
+  .top nav a[aria-current] {
+    color: var(--ink);
   }
-  .site-header nav a[aria-current='page'] {
-    color: var(--text);
-    box-shadow: inset 0 -2px 0 var(--accent);
-    border-radius: 0;
-  }
-  @media (max-width: 34rem) {
-    .bar {
-      padding-block: 0.25rem;
-    }
-    .site-header {
-      position: static;
-    }
-    .site-header nav {
+  /* Too narrow for one line: the links go under the name and the download, starting where the name does. */
+  @media (max-width: 52rem) {
+    .top nav {
+      order: 1;
       width: 100%;
-      margin-inline: -0.5rem;
+      margin: 0.25rem 0 0;
     }
-    .site-header nav a {
-      padding: 0 0.5rem;
+    .top ul {
+      margin-inline: -0.4375rem;
+      gap: 0 clamp(0rem, 4vw - 0.8rem, 1.25rem);
+    }
+    .top nav a {
+      padding: 0 0.4375rem;
+    }
+    .download {
+      margin-left: auto;
+    }
+  }
+  @media (max-width: 28rem) {
+    .for {
+      display: none;
+    }
+  }
+  @media (max-width: 22rem) {
+    .the {
+      display: none;
+    }
+    .top nav a {
+      font-size: 0.875rem;
     }
   }
 
   .site-footer {
-    margin-top: 5rem;
-    border-top: 1px solid var(--border);
-    background: var(--surface);
-    padding-block: 2.5rem 1.5rem;
-    font-size: 0.95rem;
+    margin-top: clamp(4rem, 8vw, 7rem);
+    font-size: 0.9375rem;
+  }
+  .site-footer > .wrap {
+    border-top: 1px solid var(--line);
+    padding-block: 2.5rem 2rem;
+  }
+  .site-footer .brand {
+    gap: 0.6rem;
+    margin-top: -0.6rem;
+  }
+  .site-footer p {
+    margin: 0.25rem 0 0;
   }
   .cols {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(9rem, 100%), 1fr));
     gap: 2rem;
   }
   .site-footer h2 {
-    font-size: 0.8rem;
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
-    color: var(--text-dim);
-    margin: 0.6rem 0 0.5rem;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    letter-spacing: 0;
+    color: var(--faint);
+    margin: 0 0 0.35rem;
   }
   .site-footer ul {
     list-style: none;
     margin: 0;
     padding: 0;
   }
-  .site-footer li a {
-    display: inline-block;
-    padding: 0.3rem 0;
-    color: var(--text);
+  .site-footer nav a {
+    display: flex;
+    align-items: center;
+    min-height: 2.125rem;
+    color: var(--dim);
     text-decoration: none;
   }
-  .site-footer li a:hover {
-    text-decoration: underline;
+  .site-footer nav a:hover {
+    color: var(--ink);
   }
-  .copyright {
-    margin-top: 2rem;
-    font-size: 0.85rem;
+  @media (pointer: coarse) {
+    .site-footer nav a,
+    .copyright a {
+      min-height: 2.75rem;
+    }
+  }
+  .site-footer .copyright {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem 1.5rem;
+    margin-top: 2.5rem;
+    font-size: 0.84375rem;
+    align-items: center;
+  }
+  .copyright a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 1.5rem;
   }
 </style>

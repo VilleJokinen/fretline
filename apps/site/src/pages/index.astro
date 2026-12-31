@@ -1,31 +1,9 @@
 ---
 import Base from '../layouts/Base.astro';
-import DownloadButtons from '../components/DownloadButtons.astro';
+import Icon from '../components/Icon.astro';
 import Shot from '../components/Shot.astro';
-import { CURRENCY_CODE, LAUNCH_OFFER, PRICES, PRODUCT_NAME, SITE_URL, price } from '../site.config.ts';
+import { CURRENCY_CODE, LAUNCH_OFFER, LINKS, PRICES, PRODUCT_NAME, SITE_URL, price } from '../site.config.ts';
 
-const features = [
-  {
-    title: 'Live co-op editing with your band',
-    body: 'Open the same song on everyone’s computer and edit it together. You see each other’s changes as they happen, bar by bar.',
-  },
-  {
-    title: 'Shared recorded takes',
-    body: 'Record your part straight into the song. Your bandmates hear it in place, mixed with the tab and the other takes.',
-  },
-  {
-    title: 'Loop and speed trainer',
-    body: 'Loop any bars, slow them down, and let the trainer bring the tempo back up as your passes get clean.',
-  },
-  {
-    title: 'Practice stats',
-    body: 'Minutes played, clean tempo per section and a daily goal, so you know which part still needs work.',
-  },
-  {
-    title: 'Optional Claude connection',
-    body: 'Connect Claude Desktop to write songs, exercises and parts with you, right into the app. Entirely optional.',
-  },
-];
 const proPrice = LAUNCH_OFFER ? PRICES.proLaunch : PRICES.pro;
 // schema.org data, so search results can show the app with its price.
 const jsonLd = {
@@ -42,213 +20,336 @@ const jsonLd = {
     { '@type': 'Offer', name: 'Pro', price: String(proPrice), priceCurrency: CURRENCY_CODE },
   ],
 };
+const write = [
+  'Techniques on the toolbar, each with its own key',
+  'Notes pinned to the bar they are about',
+  'A history of who changed what',
+];
+// Beside the text the picture is about 960 px wide, alone at most one and a half times the text.
+const beside = '(max-width: 56rem) 130vw, 60rem';
 ---
 
 <Base
   jsonLd={jsonLd}
   description={`${PRODUCT_NAME}: write songs together as a band, record your parts and practise them with loops, a speed trainer and stats.`}
 >
-  <section class="hero">
-    <div class="wrap hero-grid">
-      <div class="hero-copy">
-        <p class="eyebrow">Tabs, takes and practice for bands</p>
-        <h1>Write the song together, record your part, practise it until it’s tight.</h1>
-        <p class="lead">
-          {PRODUCT_NAME} is a tab editor and practice player that your whole band can work in at once. Guitar, bass, drums and keys.
+  <div class="wrap">
+    <section class="hero">
+      <h1>
+        <span class="write">Write the song together,</span>
+        <span class="record">record your part,</span>
+        <span class="practise">practise it until it’s tight.</span>
+      </h1>
+      <div class="start">
+        <p>A tab editor and practice player your whole band can work in at once. Guitar, bass, drums and keys.</p>
+        <div class="actions">
+          <a class="btn big" href={LINKS.webApp}>
+            <Icon name="globe" />
+            Try it in the browser
+          </a>
+          <a class="btn big primary" href="/download/">
+            <Icon name="windows" />
+            Download free
+          </a>
+        </div>
+      </div>
+      <Shot
+        file="play.png"
+        alt="A song playing in the app: the tab with its parts named in their colours, Verse 1 looped at 70 % speed, and a bandmate’s place marked in the bridge."
+        sizes="(max-width: 90rem) 90vw, 81rem"
+        eager
+      />
+    </section>
+
+    <section class="step" id="how">
+      <div class="words">
+        <p class="label write">Write</p>
+        <h2 id="features">One tab, the whole band in it</h2>
+        <p>
+          Type frets from the keyboard or open a Guitar Pro file. Bandmates join from a link and you see each other’s changes bar by bar.
         </p>
-        <DownloadButtons />
+        <ul>
+          {write.map((line) => (
+            <li>
+              <Icon name="check" size={16} />
+              {line}
+            </li>
+          ))}
+        </ul>
       </div>
-      <div class="hero-shot">
-        <Shot src="/screenshots/play.png" alt="The app playing a song: a tab score with the verse looped at 70 % speed." eager />
-      </div>
-    </div>
-  </section>
-
-  <section class="wrap steps" aria-labelledby="how">
-    <h2 id="how" class="visually-hidden">
-      How it works
-    </h2>
-    <ol>
-      <li>
-        <div class="step-text">
-          <span class="num" aria-hidden="true">
-            1
-          </span>
-          <h3>Write the song together</h3>
-          <p class="dim">
-            Type frets with the keyboard, import Guitar Pro or MusicXML files, and edit with your bandmates in the same song.
-          </p>
-        </div>
-        <Shot src="/screenshots/edit.png" alt="Edit mode: a guitar tab with the note palette above it and a caret on bar 4." />
-      </li>
-      <li>
-        <div class="step-text">
-          <span class="num" aria-hidden="true">
-            2
-          </span>
-          <h3>Record your part</h3>
-          <p class="dim">
-            Plug in your interface and record takes in time with the tab. Each take sits on its track, ready to play back with the band.
-          </p>
-        </div>
+      <div class="picture">
         <Shot
-          src="/screenshots/takes.png"
-          alt="Tracks mode: guitar, bass and drums tracks, with a recorded guitar take lined up under bars 3 and 4."
+          file="edit.png"
+          alt="Editing a guitar tab: note lengths and techniques in the toolbar above it, the details of the chosen note beside it, and a bandmate’s place in Verse 2."
+          sizes={beside}
         />
-      </li>
-      <li>
-        <div class="step-text">
-          <span class="num" aria-hidden="true">
-            3
-          </span>
-          <h3>Practise it until it’s tight</h3>
-          <p class="dim">Click a section, press Loop, slow it down, and turn on the trainer. The stats show what is getting better.</p>
-        </div>
-        <Shot src="/screenshots/practice.png" alt="Practice mode: large bar and speed readouts over the looped verse, playing at 70 %." />
-      </li>
-    </ol>
-  </section>
+      </div>
+    </section>
 
-  <section class="wrap features" aria-labelledby="features">
-    <h2 id="features">What’s in it</h2>
-    <ul>
-      {features.map((f) => (
-        <li class="card">
-          <h3>{f.title}</h3>
-          <p class="dim">{f.body}</p>
-        </li>
-      ))}
-    </ul>
-  </section>
+    <section class="step turned">
+      <div class="words">
+        <p class="label record">Record</p>
+        <h2>Your take, on its track</h2>
+        <p>Plug in, press Record, play. The take lands in time with the tab and your band hears it in the mix.</p>
+      </div>
+      <div class="picture">
+        <Shot
+          file="takes.png"
+          alt="The tracks of a song under its parts: two guitar takes, a bandmate’s take on the bass, and the drums. Beside them the chosen take with its timing."
+          sizes={beside}
+        />
+      </div>
+    </section>
 
-  <section class="wrap cta card" aria-labelledby="price">
-    <div>
-      <h2 id="price">Free to start. Your songs stay yours.</h2>
-      <p class="dim">
-        Pro is {price(proPrice)} once{LAUNCH_OFFER && ' at launch'}. Bands is {price(PRICES.bandsYearly)} a year for the whole band. No plan
-        ever locks your songs.
-      </p>
-    </div>
-    <div class="actions">
-      <a class="btn" href="/pricing/">
-        See pricing
-      </a>
-      <a class="btn primary" href="/download/">
-        Download
-      </a>
-    </div>
-  </section>
+    <section class="step">
+      <div class="words">
+        <p class="label practise">Practise</p>
+        <h2>See which part isn’t there yet</h2>
+        <p>Click a part, press Loop and slow it down. The trainer brings the tempo back up as your passes get clean.</p>
+      </div>
+      <div class="picture">
+        <Shot
+          file="practice.png"
+          alt="Focus: Verse 1 looped at 70 %, in large notes, with the beat, the bar and the speed across the top."
+          sizes={beside}
+        />
+      </div>
+    </section>
+
+    <section class="step turned hand">
+      <div class="words">
+        <h2>Practise on your phone too</h2>
+        <p>
+          The browser version has a player made for your thumb. Loop a part, slow it down, say how the pass went. There’s nothing to
+          install, and the songs you share with your band are there.
+        </p>
+      </div>
+      <div class="phones">
+        <Shot
+          file="phone.png"
+          alt="The player on a phone: Verse 1 looped at 70 %, with large buttons for the loop, the speed and Play."
+          sizes="(max-width: 56rem) 45vw, 19rem"
+          phone
+        />
+        <Shot
+          file="phone-home.png"
+          alt="The start page on a phone: the last song in its colours and a button to practise its solo."
+          sizes="(max-width: 56rem) 45vw, 19rem"
+          phone
+        />
+      </div>
+    </section>
+
+    <section class="end">
+      <div>
+        <h2 id="price">Free to start. Your songs stay yours.</h2>
+        <p>
+          Pro is {price(proPrice)} once{LAUNCH_OFFER && ' at launch'}. Bands is {price(PRICES.bandsYearly)} a year for the whole band. No
+          plan ever locks your songs.
+        </p>
+      </div>
+      <div class="actions">
+        <a class="btn big" href="/pricing/">
+          See pricing
+        </a>
+        <a class="btn big primary" href="/download/">
+          Download free
+        </a>
+      </div>
+    </section>
+  </div>
 </Base>
 
 <style>
   .hero {
-    padding-block: clamp(2.5rem, 6vw, 5rem) 2rem;
+    container-type: inline-size;
+    padding-top: clamp(0.75rem, 2.4vw, 2.125rem);
   }
-  .hero-grid {
+  /* One sentence on three blocks. They keep their shape at every width: all sizes hang on the type's. */
+  h1 {
     display: grid;
-    gap: 2.5rem;
-    align-items: center;
-    grid-template-columns: minmax(0, 1fr);
-  }
-  @media (min-width: 62rem) {
-    .hero-grid {
-      grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
-    }
-  }
-  .eyebrow {
-    color: var(--accent);
-    font-weight: 600;
-    letter-spacing: 0.04em;
-    margin: 0 0 0.75rem;
-  }
-  .hero h1 {
-    font-size: clamp(2rem, 1.3rem + 2.6vw, 3.1rem);
-    max-width: 20ch;
-  }
-  .hero .lead {
-    margin-bottom: 1.75rem;
-  }
-
-  .steps ol {
-    list-style: none;
-    margin: 3rem 0 0;
-    padding: 0;
-    display: grid;
-    gap: clamp(2.5rem, 6vw, 4.5rem);
-  }
-  .steps li {
-    display: grid;
-    gap: 1.5rem;
-    align-items: center;
-  }
-  @media (min-width: 52rem) {
-    .steps li {
-      grid-template-columns: minmax(0, 4fr) minmax(0, 7fr);
-      gap: 3rem;
-    }
-    .steps li:nth-child(even) .step-text {
-      order: 2;
-    }
-  }
-  .num {
-    display: inline-grid;
-    place-items: center;
-    width: 2rem;
-    height: 2rem;
-    border-radius: 50%;
-    border: 2px solid var(--accent);
-    color: var(--accent);
-    font-weight: 700;
-  }
-  .steps h3 {
-    font-size: clamp(1.3rem, 1.1rem + 0.8vw, 1.7rem);
-    margin: 0.75rem 0 0.5rem;
-  }
-
-  .features ul {
-    list-style: none;
-    padding: 0;
+    justify-items: start;
+    gap: clamp(4px, 0.55cqi, 8px);
     margin: 0;
-    display: grid;
-    gap: 1rem;
-    grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+    font-size: min(78px, 6.02cqi);
+    letter-spacing: -0.035em;
+    line-height: 1.513;
+    white-space: nowrap;
+    text-wrap: initial;
   }
-  @media (min-width: 60rem) {
-    .features ul {
-      grid-template-columns: repeat(6, minmax(0, 1fr));
+  h1 span {
+    padding: 0 0.436em 0.051em;
+    border-radius: 0.205em;
+    color: var(--on-paint);
+  }
+  .write {
+    background: var(--part-blue);
+  }
+  .record {
+    background: var(--part-coral);
+  }
+  .practise {
+    background: var(--part-yellow);
+  }
+  h1 .record {
+    margin-left: 2.77em;
+  }
+  h1 .practise {
+    margin-left: 4.36em;
+  }
+  /* The narrower the window, the smaller the steps between them: the words matter more. */
+  @container (max-width: 56rem) {
+    h1 {
+      font-size: 7cqi;
     }
-    .features li {
-      grid-column: span 2;
+    h1 .record {
+      margin-left: 1.5em;
     }
-    .features li:first-child,
-    .features li:nth-child(2) {
-      grid-column: span 3;
+    h1 .practise {
+      margin-left: 2.35em;
     }
   }
-  .features h3 {
-    margin-top: 0;
+  @container (max-width: 36rem) {
+    h1 {
+      font-size: 8.35cqi;
+    }
+    h1 .record {
+      margin-left: 1.1em;
+    }
+    h1 .practise {
+      margin-left: 0;
+    }
   }
-  .features li p {
-    margin-bottom: 0;
+  /* Text twice as large on a phone: the blocks take two lines, so the heading grows too. */
+  @container (max-width: 17rem) {
+    h1 {
+      font-size: min(1.6rem, 14cqi);
+      line-height: 1.15;
+      white-space: normal;
+    }
+    h1 span {
+      padding: 0.2em 0.4em 0.25em;
+    }
+    h1 .record {
+      margin-left: 0;
+    }
   }
-  .features li:first-child,
-  .features li:nth-child(2) {
-    border-top: 3px solid var(--accent);
-  }
-
-  .cta {
-    margin-top: 4rem;
+  .start {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 1.5rem;
+    gap: 1.5rem 2rem;
+    margin: clamp(1.5rem, 2.7vw, 2.375rem) 0 clamp(1.75rem, 3.2vw, 2.875rem);
   }
-  .cta h2 {
-    margin-top: 0;
+  /* On a phone the two fill their lines. */
+  .start .btn {
+    flex: 1 1 auto;
   }
-  .cta p {
-    margin-bottom: 0;
-    max-width: 40rem;
+  .start p {
+    flex: 1 1 20rem;
+    max-width: 27rem;
+    margin: 0;
+    font-size: 1.1875rem;
+  }
+
+  h2 {
+    margin: 0;
+    font-size: clamp(2rem, 1.1rem + 2.7vw, 3.25rem);
+    font-weight: 800;
+    letter-spacing: -0.03em;
+    line-height: 1.05;
+  }
+  .step {
+    display: grid;
+    grid-template-columns: minmax(0, 430fr) minmax(0, 802fr);
+    gap: clamp(2.5rem, 4.45vw, 4rem);
+    align-items: center;
+    margin-top: clamp(5rem, 9vw, 8.125rem);
+  }
+  .turned {
+    grid-template-columns: minmax(0, 802fr) minmax(0, 430fr);
+  }
+  .turned .words {
+    order: 1;
+  }
+  .label {
+    display: inline-block;
+    margin: 0 0 1.25rem;
+    padding: 0.25rem 0.8125rem;
+    border-radius: 9px;
+    color: var(--on-paint);
+    font-weight: 800;
+  }
+  .words > p:not(.label) {
+    margin: 1rem 0 0;
+    color: var(--dim);
+    font-size: 1.125rem;
+  }
+  .words ul {
+    list-style: none;
+    margin: 1.25rem 0 0;
+    padding: 0;
+    font-size: 1rem;
+  }
+  .words li {
+    display: flex;
+    gap: 0.6875rem;
+    margin-top: 0.5625rem;
+  }
+  .words li :global(.icon) {
+    margin-top: 0.25rem;
+  }
+  /* The pictures run off the window's edge, by the same bit at each width. */
+  .picture {
+    margin-right: calc(-1 * var(--edge) - 5.5rem);
+  }
+  .turned .picture {
+    margin: 0 0 0 calc(-1 * var(--edge) - 5.5rem);
+  }
+  .phones {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 19rem));
+    justify-content: center;
+    gap: clamp(0.875rem, 3vw, 2.5rem);
+    align-items: start;
+  }
+  .phones > :last-child {
+    margin-top: clamp(1.5rem, 5vw, 4.5rem);
+  }
+  @media (max-width: 56rem) {
+    .step,
+    .turned {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 1.75rem;
+    }
+    .turned .words {
+      order: 0;
+    }
+    /* Larger than the window, so that there is something to see in it. */
+    .picture,
+    .turned .picture {
+      margin: 0;
+      width: clamp(100%, 60rem - 40vw, 135%);
+    }
+    .words {
+      max-width: 36rem;
+    }
+  }
+
+  .end {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 1.75rem 2rem;
+    margin-top: clamp(5rem, 10vw, 8.75rem);
+  }
+  .end > :first-child {
+    flex: 1 1 24rem;
+  }
+  .end p {
+    margin: 0.875rem 0 0;
+    color: var(--dim);
   }
 </style>

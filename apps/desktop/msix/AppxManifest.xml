@@ -1,10 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  MSIX manifest for the Microsoft Store build (docs/adr/0012, docs/29-microsoft-store.md).
+  MSIX manifest for the Microsoft Store build (docs/adr/0012, docs/33-microsoft-store.md).
   scripts/package-msix.ts fills the {{...}} values: the identity from msix/store-identity.json
   (or test values for a sideload test build) and the version and
   product name from tauri.conf.json. The Application Id and the "fretline" association name are identities
-  Windows stores, not display names (docs/37-renaming.md).
+  Windows stores, not display names (docs/37-renaming.md). BackgroundColor is the plate Windows may put behind a logo:
+  the colour of the icon's own tile, so the two are one.
 -->
 <Package
   xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
@@ -28,7 +29,7 @@
       <uap:VisualElements
         DisplayName="{{DISPLAY_NAME}}"
         Description="Practice player for guitar tabs"
-        BackgroundColor="transparent"
+        BackgroundColor="#17181a"
         Square150x150Logo="Assets\Square150x150Logo.png"
         Square44x44Logo="Assets\Square44x44Logo.png" />
       <Extensions>

@@ -1,23 +1,28 @@
 /**
- * Open Graph images (1200 × 630 PNG) for link previews, drawn from an HTML template with Playwright so they
- * follow PRODUCT_NAME and the prices: rerun after a rename or a price change, and commit the files.
+ * The pictures that are drawn and not taken from the app: the ones for link previews (Open Graph, 1200 × 630), which follow
+ * PRODUCT_NAME and the prices, so run it again after a rename or a price change, and the wide picture at the top of the
+ * Microsoft Store page. Colours, typeface and mark are the app's.
  *
- *   bun run site:og        writes apps/site/public/og/*.png and public/apple-touch-icon.png
+ *   bun run site:og        writes apps/site/public/og/*.png and apps/desktop/msix/store-listing/hero-1920x1080.png
  */
 import { chromium } from 'playwright';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { themeVars } from '../src/lib/theme.ts';
 import { LAUNCH_OFFER, PRICES, PRODUCT_NAME, price } from '../src/site.config.ts';
 
 const OUT = join(import.meta.dirname, '../public/og');
-const icon = readFileSync(join(import.meta.dirname, '../public/favicon.svg'), 'utf8');
-const shot = (f: string) =>
-  `data:image/png;base64,${readFileSync(join(import.meta.dirname, '../public/screenshots', f)).toString('base64')}`;
+const HERO = join(import.meta.dirname, '../../desktop/msix/store-listing/hero-1920x1080.png');
+const file = (path: string) => readFileSync(join(import.meta.dirname, '..', path));
+const mark = file('public/mark.svg').toString('utf8');
+const shot = (f: string) => `data:image/png;base64,${file(`public/screenshots/${f}`).toString('base64')}`;
+const font = file('../desktop/src/theme/fonts/schibsted-grotesk-latin.woff2').toString('base64');
 
 interface Card {
   file: string;
-  kicker: string;
-  title: string;
+  kicker?: string;
+  /** Several lines are the home page's three blocks. */
+  title: string | string[];
   sub: string;
   screenshot?: string;
 }
@@ -26,8 +31,7 @@ const pro = price(LAUNCH_OFFER ? PRICES.proLaunch : PRICES.pro);
 export const CARDS: Card[] = [
   {
     file: 'default',
-    kicker: 'Tabs, takes and practice for bands',
-    title: 'Write the song together, record your part, practise it until it’s tight.',
+    title: ['Write the song together,', 'record your part,', 'practise it until it’s tight.'],
     sub: 'Free for Windows and the browser',
     screenshot: 'play.png',
   },
@@ -50,48 +54,67 @@ export const CARDS: Card[] = [
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 
-function html(c: Card): string {
-  return `<!doctype html><html><head><meta charset="utf-8"><style>
+const vars = Object.entries(themeVars('dark'))
+  .map(([name, value]) => `${name}:${value}`)
+  .join(';');
+const page = (size: string, css: string, body: string) => `<!doctype html><html><head><meta charset="utf-8"><style>
+  @font-face { font-family: 'Schibsted Grotesk'; font-weight: 400 900; src: url(data:font/woff2;base64,${font}) format('woff2'); }
+  :root { ${vars} }
   * { box-sizing: border-box; margin: 0; }
-  body { width: 1200px; height: 630px; overflow: hidden; background: #121417; color: #e9ecef;
-    font-family: 'Segoe UI', system-ui, Roboto, 'DejaVu Sans', sans-serif; display: flex; }
-  .text { flex: 1 1 0; padding: 64px 56px 56px 72px; display: flex; flex-direction: column; }
-  .brand { display: flex; align-items: center; gap: 16px; font-size: 30px; font-weight: 700; }
-  .brand svg { width: 56px; height: 56px; }
-  .kicker { margin-top: auto; color: #e69f00; font-size: 24px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; }
-  h1 { margin-top: 14px; font-size: ${c.title.length > 60 ? 46 : 56}px; line-height: 1.12; letter-spacing: -.01em; }
-  .sub { margin-top: 22px; font-size: 26px; color: #9aa3ad; }
-  .shot { flex: 0 0 470px; position: relative; }
-  .shot img { position: absolute; left: 0; top: 70px; height: 490px; border-radius: 14px 0 0 14px;
-    border: 1px solid #2f343c; border-right: 0; box-shadow: 0 30px 80px rgba(0,0,0,.6); }
-  .bar { position: absolute; left: 0; right: 0; bottom: 0; height: 8px; background: linear-gradient(90deg, #e69f00, #56b4e9); }
-</style></head><body>
-  <div class="text">
-    <div class="brand">${icon.replace(/<\?xml[^>]*>/, '')}<span>${esc(PRODUCT_NAME)}</span></div>
-    <div class="kicker">${esc(c.kicker)}</div>
-    <h1>${esc(c.title)}</h1>
-    <div class="sub">${esc(c.sub)}</div>
-  </div>
-  ${c.screenshot ? `<div class="shot"><img src="${shot(c.screenshot)}" alt=""></div>` : ''}
-  <div class="bar"></div>
-</body></html>`;
+  body { ${size}; overflow: hidden; position: relative; background: var(--frame); color: var(--ink);
+    font-family: 'Schibsted Grotesk'; font-weight: 500; }
+  ${css}
+</style></head><body>${body}</body></html>`;
+
+function html(c: Card): string {
+  const blocks = Array.isArray(c.title);
+  const title = blocks ? (c.title as string[]).map((line) => `<span>${esc(line)}</span>`).join('') : esc(c.title as string);
+  const css = `
+  .brand { position: absolute; left: 64px; top: 48px; display: flex; align-items: center; gap: 14px; font-size: 32px; font-weight: 800; }
+  .brand svg { width: 52px; height: 52px; }
+  .text { position: absolute; left: 72px; bottom: 64px; width: ${c.screenshot ? 520 : 1000}px; }
+  .kicker, .sub { color: var(--dim); font-size: 28px; line-height: 1.35; }
+  h1 { margin: 10px 0 20px; font-size: ${c.screenshot ? 58 : 84}px; font-weight: 800; line-height: 1.06; letter-spacing: -.03em; text-wrap: balance; }
+  .shot { position: absolute; left: 640px; top: 116px; height: 640px; border-radius: 14px; box-shadow: 0 0 0 1px var(--raise), 0 30px 80px rgb(0 0 0 / .6); }
+  .blocks { position: absolute; left: 72px; top: 132px; margin: 0; display: grid; gap: 7px; justify-items: start; font-size: 66px; line-height: 1.42; white-space: nowrap; }
+  .blocks span { padding: 0 .42em .05em; border-radius: .2em; color: var(--on-paint); background: var(--part-blue); }
+  .blocks span:nth-child(2) { margin-left: 2.4em; background: var(--part-coral); }
+  .blocks span:nth-child(3) { margin-left: 3.3em; background: var(--part-yellow); }
+  .blocks ~ .shot { left: 72px; top: 470px; width: 1056px; height: auto; }
+  .aside { position: absolute; right: 72px; top: 55px; font-size: 26px; color: var(--dim); }`;
+  const brand = `<div class="brand">${mark.replace(/<\?xml[^>]*>/, '')}<span>${esc(PRODUCT_NAME)}</span></div>`;
+  const picture = c.screenshot ? `<img class="shot" src="${shot(c.screenshot)}" alt="">` : '';
+  return page(
+    'width: 1200px; height: 630px',
+    css,
+    blocks
+      ? `${brand}<div class="aside">${esc(c.sub)}</div><h1 class="blocks">${title}</h1>${picture}`
+      : `${picture}${brand}<div class="text"><div class="kicker">${esc(c.kicker ?? '')}</div><h1>${title}</h1><div class="sub">${esc(c.sub)}</div></div>`,
+  );
+}
+
+/** The mark on six strings. No words, not even the name, and nothing that matters in the lower third: the Store writes there. */
+function hero(): string {
+  const css = `
+  i { position: absolute; left: 0; right: 0; height: 3px; background: var(--key2); }
+  svg { position: absolute; left: 720px; top: 200px; width: 480px; height: 480px; }`;
+  const strings = [0, 1, 2, 3, 4, 5].map((n) => `<i style="top:${238 + n * 80}px"></i>`).join('');
+  return page('width: 1920px; height: 1080px', css, strings + mark);
 }
 
 if (import.meta.main) {
   mkdirSync(OUT, { recursive: true });
   const browser = await chromium.launch();
-  const page = await browser.newPage({ viewport: { width: 1200, height: 630 }, deviceScaleFactor: 1 });
+  const tab = await browser.newPage({ viewport: { width: 1200, height: 630 }, deviceScaleFactor: 1 });
   for (const c of CARDS) {
-    await page.setContent(html(c), { waitUntil: 'load' });
-    await page.screenshot({ path: join(OUT, `${c.file}.png`), type: 'png' });
+    await tab.setContent(html(c), { waitUntil: 'load' });
+    await tab.evaluate(() => document.fonts.ready);
+    await tab.screenshot({ path: join(OUT, `${c.file}.png`), type: 'png' });
     console.log(`wrote og/${c.file}.png`);
   }
-  // Home-screen icon for phones (iOS ignores SVG icons): the app icon at 180 × 180.
-  const iconPage = await browser.newPage({ viewport: { width: 180, height: 180 }, deviceScaleFactor: 1 });
-  await iconPage.setContent(
-    `<html><body style="margin:0;background:#121417">${icon.replace(/<\?xml[^>]*>/, '').replace('<svg ', '<svg width="180" height="180" ')}</body></html>`,
-  );
-  await iconPage.screenshot({ path: join(import.meta.dirname, '../public/apple-touch-icon.png'), type: 'png' });
-  console.log('wrote apple-touch-icon.png');
+  await tab.setViewportSize({ width: 1920, height: 1080 });
+  await tab.setContent(hero(), { waitUntil: 'load' });
+  await tab.screenshot({ path: HERO, type: 'png' });
+  console.log('wrote the Store picture');
   await browser.close();
 }

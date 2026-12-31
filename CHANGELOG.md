@@ -54,6 +54,7 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 
 ### Changed
 
+- Fretline has a new icon: a guitar pick lying on its side, which is also a play button, in the colours of a verse, a chorus and a solo. It is the same in the app, in Windows, in the browser and on a phone’s home screen.
 - The player on a phone is made for your thumb. Play is large, with the loop and the speed above it. The parts of the song are a row you swipe: tap one to pick it for the loop. Everything else, from the count-in to Share, is behind ⋮ at the top right.
 - On a phone, menus, Mix, Progress, the loop, the speed and the trainer come up from the bottom. Swipe them down to close them.
 - An invite link starts with who invited you to what, your name and Join. If you aren't signed in, you do that after Join and are in right away. On a phone nothing comes before it.

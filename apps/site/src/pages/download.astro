@@ -1,5 +1,6 @@
 ---
 import Base from '../layouts/Base.astro';
+import Icon from '../components/Icon.astro';
 import { LINKS, PRODUCT_NAME, SYSTEM_REQUIREMENTS } from '../site.config.ts';
 
 const waitlistOpen = LINKS.macWaitlistEndpoint !== '';
@@ -16,7 +17,8 @@ const waitlistOpen = LINKS.macWaitlistEndpoint !== '';
       <section class="card option" aria-labelledby="win">
         <h2 id="win">Windows</h2>
         <p class="dim">The full app, with low-latency recording from your audio interface and automatic updates.</p>
-        <a class="btn primary" href={LINKS.windowsInstaller}>
+        <a class="btn big primary" href={LINKS.windowsInstaller}>
+          <Icon name="windows" />
           Download for Windows
         </a>
         <h3>System requirements</h3>
@@ -30,8 +32,9 @@ const waitlistOpen = LINKS.macWaitlistEndpoint !== '';
       <section class="card option" aria-labelledby="web">
         <h2 id="web">Browser version</h2>
         <p class="dim">For Mac and Linux, or any computer where you can’t install apps. Nothing to download.</p>
-        <a class="btn" href={LINKS.webApp}>
-          Open in browser
+        <a class="btn big" href={LINKS.webApp}>
+          <Icon name="globe" />
+          Open in the browser
         </a>
         <h3>System requirements</h3>
         <ul>
@@ -56,7 +59,7 @@ const waitlistOpen = LINKS.macWaitlistEndpoint !== '';
           <label for="mac-email">Email</label>
           <div class="row">
             <input id="mac-email" name="email" type="email" autocomplete="email" required placeholder="you@example.com" />
-            <button class="btn primary" type="submit">
+            <button class="btn" type="submit">
               Let me know
             </button>
           </div>
@@ -68,44 +71,53 @@ const waitlistOpen = LINKS.macWaitlistEndpoint !== '';
 </Base>
 
 <style>
-  .head {
-    padding-top: clamp(2rem, 5vw, 3.5rem);
-  }
   .options {
     display: grid;
-    gap: 1.25rem;
-    grid-template-columns: repeat(auto-fit, minmax(19rem, 1fr));
-    margin-top: 2rem;
+    gap: 0.625rem;
+    grid-template-columns: repeat(auto-fit, minmax(min(22rem, 100%), 1fr));
+    margin-top: clamp(1.75rem, 3vw, 2.75rem);
   }
-  .option h2 {
-    margin-top: 0;
+  .card {
+    padding: clamp(min(1.5rem, 6.5vw), 3vw, 2.25rem);
+  }
+  .option h2,
+  .mac h2 {
+    margin: 0;
+  }
+  .option p {
+    margin: 0.6rem 0 0;
+    max-width: 34rem;
+  }
+  .option .btn {
+    margin-top: 1.5rem;
   }
   .option h3 {
-    font-size: 0.85rem;
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
-    color: var(--text-dim);
-    margin-top: 1.75rem;
+    margin-top: 2rem;
   }
   .option ul {
     padding-left: 1.2rem;
     margin: 0;
+    color: var(--dim);
+    font-size: 1rem;
   }
   .option li {
-    margin: 0.3rem 0;
+    margin: 0.35rem 0;
   }
-  .small {
-    font-size: 0.9rem;
+  .option .small {
+    margin-top: 1.25rem;
+  }
+  .small a {
+    color: var(--ink);
   }
   .mac {
-    margin-top: 1.25rem;
+    margin-top: 0.625rem;
     display: grid;
-    gap: 1rem 2rem;
-    grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
+    gap: 1.25rem 2rem;
+    grid-template-columns: repeat(auto-fit, minmax(min(20rem, 100%), 1fr));
     align-items: center;
   }
-  .mac h2 {
-    margin-top: 0;
+  .mac p {
+    margin: 0.6rem 0 0;
   }
   fieldset {
     border: 0;
@@ -115,6 +127,7 @@ const waitlistOpen = LINKS.macWaitlistEndpoint !== '';
   }
   label {
     display: block;
+    font-size: 0.9375rem;
     font-weight: 600;
     margin-bottom: 0.4rem;
   }
@@ -124,18 +137,27 @@ const waitlistOpen = LINKS.macWaitlistEndpoint !== '';
     gap: 0.6rem;
   }
   input {
-    flex: 1 1 14rem;
-    min-height: 44px;
+    flex: 1 1 12rem;
+    min-width: 0;
+    min-height: 2.75rem;
     font: inherit;
-    color: var(--text);
-    background: var(--bg);
-    border: 1px solid var(--control-border);
-    border-radius: 8px;
+    font-size: 1rem;
+    color: var(--ink);
+    background: var(--frame);
+    border: 1.5px solid var(--field);
+    border-radius: 10px;
     padding: 0.5rem 0.75rem;
   }
-  fieldset:disabled input,
-  fieldset:disabled .btn {
-    opacity: 0.55;
+  input::placeholder {
+    color: var(--dim);
+    opacity: 1;
+  }
+  input:focus-visible {
+    border-radius: 10px;
+    outline-offset: 1px;
+  }
+  fieldset:disabled input {
+    opacity: 0.42;
     cursor: not-allowed;
   }
 </style>

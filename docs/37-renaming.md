@@ -162,9 +162,9 @@ Never remove the hook from a later release (people skip versions), and never cha
 
 ### 3. Regenerate
 
-- [ ] Icon, if it changes: `apps/desktop/src-tauri/app-icon.svg`, then `bunx tauri icon`; also `public/favicon.svg`, `public/icons/` and the site's `favicon.svg` and `apple-touch-icon.png`.
-- [ ] Site images: `bun run site:screenshots`, `bun run site:webp`, `bun run site:og`.
-- [ ] Screenshots in the README and `docs/img`, and the plugin's ([list](../plugin/SCREENSHOTS.md)).
+- [ ] Icon, if it changes (it has no name or letter in it, so it doesn't have to): `apps/desktop/src-tauri/app-icon.svg`, then `bun run icons:app`, which makes every other file from it.
+- [ ] Pictures of the app on the site, in the README (`docs/img`) and for the Store: `bun run site:screenshots`. Link previews: `bun run site:og`.
+- [ ] The plugin's screenshots ([list](../plugin/SCREENSHOTS.md)).
 - [ ] `bun run plugin:build`.
 - [ ] `bun run lint`, `bun run typecheck`, `bun test`, `cargo test`, e2e. The guard test finds texts with either name typed in.
 

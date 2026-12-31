@@ -75,7 +75,7 @@ export const COMPARISON: { group: string; rows: CompareRow[] }[] = [
       { feature: 'Player with mixer, solo and mute', free: true, pro: true, bands: true },
       { feature: 'Loop any bars or a whole section', free: true, pro: true, bands: true },
       { feature: 'Slow down and speed up', free: true, pro: true, bands: true },
-      { feature: 'Count-in and metronome', free: true, pro: true, bands: true },
+      { feature: 'Count-in and click (metronome)', free: true, pro: true, bands: true },
       { feature: 'Speed trainer', free: true, pro: true, bands: true },
       { feature: 'Daily practice goal and streak', free: true, pro: true, bands: true },
       { feature: 'Practice history and stats per section', free: false, pro: true, bands: 'With Pro' },
@@ -124,12 +124,21 @@ export const PRESS = {
 /** Show draft blog posts. Always on in `astro dev`; set SHOW_DRAFTS=1 to include them in a build for a preview. */
 export const SHOW_DRAFTS = process.env.SHOW_DRAFTS === '1';
 
+/** At the top of every page, before the browser version and the download. */
 export const NAV = [
-  { href: '/', label: 'Home' },
+  { href: '/guide/getting-started/', label: 'Guide' },
   { href: '/pricing/', label: 'Pricing' },
+  { href: '/help/', label: 'Help' },
+] as const;
+
+/** At the bottom of every page: the same and the rest. */
+export const FOOTER_NAV = [
+  { href: '/', label: 'Home' },
+  ...NAV,
+  { href: '/pricing/compare/', label: 'Compare plans' },
   { href: '/download/', label: 'Download' },
   { href: '/changelog/', label: 'Changelog' },
-  { href: '/help/', label: 'Help' },
+  { href: '/press/', label: 'Press kit' },
 ] as const;
 
 /**

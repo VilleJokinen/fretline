@@ -15,7 +15,7 @@ const toc = [
   title="Help"
   description={`Getting started with ${PRODUCT_NAME}, audio interface tips, browser version limits and how to reach support.`}
 >
-  <div class="wrap layout">
+  <div class="wrap reading with-toc">
     <aside class="toc" aria-labelledby="toc-h">
       <h2 id="toc-h">On this page</h2>
       <ul>
@@ -27,202 +27,152 @@ const toc = [
       </ul>
     </aside>
 
-    <article class="prose">
-      <h1>Help</h1>
-      <p class="lead">
-        The short version of everything. Can’t find it here? <a href="#contact">Write to us</a>.
-      </p>
+    <article class="sheet">
+      <div class="prose">
+        <h1>Help</h1>
+        <p class="lead">
+          The short version of everything. Can’t find it here? <a href="#contact">Write to us</a>.
+        </p>
 
-      <h2 id="start">Getting started</h2>
-      <p>
-        The short version is below; the <a href="/guide/getting-started/">getting started guide</a> walks through each step.
-      </p>
-      <ol>
-        <li>
-          <a href="/download/">Download the Windows app</a>, or <a href={LINKS.webApp}>open the browser version</a> on a Mac or Linux
-          computer.
-        </li>
-        <li>
-          Open a demo song on the start page, or press <strong>Import</strong> to add a Guitar Pro, MusicXML or alphaTex file.
-        </li>
-        <li>
-          Press <kbd>Space</kbd> to play. Click a section name in the bar under the score, then press Loop to repeat it.
-        </li>
-        <li>
-          Use <strong>−</strong> and <strong>+</strong> to slow down or speed up, or turn on <strong>Trainer</strong> to raise the tempo as
-          you get it right.
-        </li>
-        <li>
-          To write, switch to <strong>Edit</strong> (top right), pick a track, and type fret numbers. Arrow keys move the caret.
-        </li>
-        <li>
-          To record, open <strong>Tracks</strong> on a song of your own, press <strong>●</strong> on your track, press{' '}
-          <strong>Change</strong> in the panel on the right to choose your input, and press <strong>Record</strong>.
-        </li>
-      </ol>
-      <p>
-        To work on a song with your band, open its ⋯ menu in the song list and choose <strong>Share</strong>,{' '}
-        <strong>Start a band with this song</strong>, then send your bandmates the invite link. A demo or an imported file needs an editable
-        copy first. Sharing needs <a href="/pricing/">Bands</a>.
-      </p>
+        <h2 id="start">Getting started</h2>
+        <p>
+          The short version is below; the <a href="/guide/getting-started/">getting started guide</a> walks through each step.
+        </p>
+        <ol>
+          <li>
+            <a href="/download/">Download the Windows app</a>, or <a href={LINKS.webApp}>open the browser version</a> on a Mac or Linux
+            computer.
+          </li>
+          <li>
+            Open a demo song on the start page, or press <strong>Import</strong> to add a Guitar Pro, MusicXML or alphaTex file.
+          </li>
+          <li>
+            Press <kbd>Space</kbd> to play. Click a section name in the bar under the score, then press Loop to repeat it.
+          </li>
+          <li>
+            Use <strong>−</strong> and <strong>+</strong> to slow down or speed up, or turn on <strong>Trainer</strong> to raise the tempo
+            as you get it right.
+          </li>
+          <li>
+            To write, switch to <strong>Edit</strong> (top right), pick a track, and type fret numbers. Arrow keys move the caret.
+          </li>
+          <li>
+            To record, open <strong>Tracks</strong> on a song of your own, press <strong>●</strong> on your track, press{' '}
+            <strong>Change</strong> in the panel on the right to choose your input, and press <strong>Record</strong>.
+          </li>
+        </ol>
+        <p>
+          To work on a song with your band, open its ⋯ menu in the song list and choose <strong>Share</strong>,{' '}
+          <strong>Start a band with this song</strong>, then send your bandmates the invite link. A demo or an imported file needs an
+          editable copy first. Sharing needs <a href="/pricing/">Bands</a>.
+        </p>
 
-      <h2 id="audio">Audio interface tips</h2>
-      <p>
-        The essentials; the <a href="/guide/audio-interface/">audio interface guide</a> covers setup, timing and troubleshooting.
-      </p>
-      <ul>
-        <li>
-          <strong>Monitor through your interface.</strong> Plug your headphones into the interface and use its direct monitoring to hear
-          your guitar. {PRODUCT_NAME} doesn’t play your input back to you, so you hear yourself with no delay.
-        </li>
-        <li>
-          <strong>Use one device for in and out.</strong> Set your interface as the Windows output device too, so the song and your playing
-          reach your ears through the same headphones.
-        </li>
-        <li>
-          <strong>Pick the right channel.</strong> If your guitar is on input 1, choose <em>Input 1</em> instead of{' '}
-          <em>All inputs mixed</em>, so the take isn’t half as loud.
-        </li>
-        <li>
-          <strong>Set the level before you record.</strong> Strum hard and watch the meter: it should stay out of the red. Turn the gain on
-          the interface, not in Windows.
-        </li>
-        <li>
-          <strong>Takes a little late?</strong> Every interface adds a few milliseconds. In Tracks, click the take and change its timing, or
-          press <strong>Line up with the tab</strong>. Click <strong>Use this timing for new takes</strong> and later takes on that
-          interface start with the same timing.
-        </li>
-        <li>
-          <strong>Close other audio apps</strong> (DAWs, video calls) if the input won’t open. Some drivers allow only one app at a time.
-        </li>
-      </ul>
+        <h2 id="audio">Audio interface tips</h2>
+        <p>
+          The essentials; the <a href="/guide/audio-interface/">audio interface guide</a> covers setup, timing and troubleshooting.
+        </p>
+        <ul>
+          <li>
+            <strong>Monitor through your interface.</strong> Plug your headphones into the interface and use its direct monitoring to hear
+            your guitar. {PRODUCT_NAME} doesn’t play your input back to you, so you hear yourself with no delay.
+          </li>
+          <li>
+            <strong>Use one device for in and out.</strong> Set your interface as the Windows output device too, so the song and your
+            playing reach your ears through the same headphones.
+          </li>
+          <li>
+            <strong>Pick the right channel.</strong> If your guitar is on input 1, choose <em>Input 1</em> instead of{' '}
+            <em>All inputs mixed</em>, so the take isn’t half as loud.
+          </li>
+          <li>
+            <strong>Set the level before you record.</strong> Strum hard and watch the meter: it should stay out of the red. Turn the gain
+            on the interface, not in Windows.
+          </li>
+          <li>
+            <strong>Takes a little late?</strong> Every interface adds a few milliseconds. In Tracks, click the take and change its timing,
+            or press <strong>Line up with the tab</strong>. Click <strong>Use this timing for new takes</strong> and later takes on that
+            interface start with the same timing.
+          </li>
+          <li>
+            <strong>Close other audio apps</strong> (DAWs, video calls) if the input won’t open. Some drivers allow only one app at a time.
+          </li>
+        </ul>
 
-      <h2 id="browser">What the browser version can’t do</h2>
-      <p>The browser version is the same app, with the limits a web page has:</p>
-      <ul>
-        <li>
-          <strong>Songs live in that browser.</strong> They aren’t files on your disk, and clearing site data deletes them. Export or share
-          your songs, or use Settings → Backup, to keep a copy.
-        </li>
-        <li>
-          <strong>Offline after one visit.</strong> Once you have opened it online, it opens and plays your songs without a connection.
-          Shared songs and signing in still need one.
-        </li>
-        <li>
-          <strong>No Claude connection.</strong> Claude Desktop connects only to the Windows app.
-        </li>
-        <li>
-          <strong>Recording goes through the browser.</strong> Allow the microphone when the browser asks, then pick your input with
-          <strong>Change</strong> in Tracks. Takes may need a bigger change of timing than in the Windows app.
-        </li>
-        <li>
-          <strong>Some audio formats depend on the browser.</strong> Firefox and Safari can’t open every M4A or FLAC backing track that
-          Chrome can.
-        </li>
-        <li>
-          <strong>Song files download.</strong> Chrome and Edge can save audio exports to a folder you pick; other browsers download those
-          too.
-        </li>
-      </ul>
+        <h2 id="browser">What the browser version can’t do</h2>
+        <p>The browser version is the same app, with the limits a web page has:</p>
+        <ul>
+          <li>
+            <strong>Songs live in that browser.</strong> They aren’t files on your disk, and clearing site data deletes them. Export or
+            share your songs, or use Settings → Backup, to keep a copy.
+          </li>
+          <li>
+            <strong>Offline after one visit.</strong> Once you have opened it online, it opens and plays your songs without a connection.
+            Shared songs and signing in still need one.
+          </li>
+          <li>
+            <strong>No Claude connection.</strong> Claude Desktop connects only to the Windows app.
+          </li>
+          <li>
+            <strong>Recording goes through the browser.</strong> Allow the microphone when the browser asks, then pick your input with{' '}
+            <strong>Change</strong> in Tracks. Takes may need a bigger change of timing than in the Windows app.
+          </li>
+          <li>
+            <strong>Some audio formats depend on the browser.</strong> Firefox and Safari can’t open every M4A or FLAC backing track that
+            Chrome can.
+          </li>
+          <li>
+            <strong>Song files download.</strong> Chrome and Edge can save audio exports to a folder you pick; other browsers download those
+            too.
+          </li>
+        </ul>
 
-      <h2 id="faq">Common questions</h2>
-      <h3>Which files can I import?</h3>
-      <p>
-        Guitar Pro (.gp, .gpx, .gp5, .gp4, .gp3), MusicXML (.musicxml, .mxl, .xml), alphaTex (.atex) and Song JSON (.json). Songs you share
-        come as one <code>.fretline</code> file, with the takes inside if you choose.
-      </p>
-      <h3 id="export">Can I get my songs out again?</h3>
-      <p>
-        Yes, all of them. Open any song’s ⋯ menu in the song list and choose <strong>Share</strong>. Under <strong>For another app</strong>,
-        every song saves as a standard Guitar Pro or MIDI file, including shared songs you have opened on that computer. It happens on your
-        own computer, so it needs no account, no plan and no connection to our servers. Exporting the mix as WAV audio is part of Pro.
-      </p>
-      <p>
-        MIDI keeps the notes but not the tab: use Guitar Pro to keep strings, frets and techniques. Very detailed bend curves are simplified
-        in Guitar Pro files, and tags and practice notes stay behind. Song JSON keeps everything.
-      </p>
-      <h3>Is the Claude connection required?</h3>
-      <p>
-        No. Everything works without it. If you use Claude Desktop, you can connect it in Settings → Claude so Claude can write songs and
-        exercises straight into the app.
-      </p>
-      <h3>Where are my songs stored?</h3>
-      <p>
-        On your own computer (in the browser version, inside that browser). Shared songs are also kept on our server so your band can reach
-        them, and you can make a local copy at any time. If you pay for Bands, copies of your own songs (not recordings) are kept in your
-        account too while you are signed in. You can turn that off in Settings → Backup. Pro does not include this.
-      </p>
-      <h3>What happens to my songs if I stop paying?</h3>
-      <p>
-        Nothing. Your own songs stay as they are, songs shared through a lapsed band plan become read-only, and all of them still
-        <a href="#export">export</a>. See <a href="/pricing/">pricing</a>.
-      </p>
+        <h2 id="faq">Common questions</h2>
+        <h3>Which files can I import?</h3>
+        <p>
+          Guitar Pro (.gp, .gpx, .gp5, .gp4, .gp3), MusicXML (.musicxml, .mxl, .xml), alphaTex (.atex) and Song JSON (.json). Songs you
+          share come as one <code>.fretline</code> file, with the takes inside if you choose.
+        </p>
+        <h3 id="export">Can I get my songs out again?</h3>
+        <p>
+          Yes, all of them. Open any song’s ⋯ menu in the song list and choose <strong>Share</strong>. Under{' '}
+          <strong>For another app</strong>, every song saves as a standard Guitar Pro or MIDI file, including shared songs you have opened
+          on that computer. It happens on your own computer, so it needs no account, no plan and no connection to our servers. Exporting the
+          mix as WAV audio is part of Pro.
+        </p>
+        <p>
+          MIDI keeps the notes but not the tab: use Guitar Pro to keep strings, frets and techniques. Very detailed bend curves are
+          simplified in Guitar Pro files, and tags and practice notes stay behind. Song JSON keeps everything.
+        </p>
+        <h3>Is the Claude connection required?</h3>
+        <p>
+          No. Everything works without it. If you use Claude Desktop, you can connect it in Settings → Claude so Claude can write songs and
+          exercises straight into the app.
+        </p>
+        <h3>Where are my songs stored?</h3>
+        <p>
+          On your own computer (in the browser version, inside that browser). Shared songs are also kept on our server so your band can
+          reach them, and you can make a local copy at any time. If you pay for Bands, copies of your own songs (not recordings) are kept in
+          your account too while you are signed in. You can turn that off in Settings → Backup. Pro does not include this.
+        </p>
+        <h3>What happens to my songs if I stop paying?</h3>
+        <p>
+          Nothing. Your own songs stay as they are, songs shared through a lapsed band plan become read-only, and all of them still{' '}
+          <a href="#export">export</a>. See <a href="/pricing/">pricing</a>.
+        </p>
 
-      <h2 id="contact">Contact support</h2>
-      <p>
-        {SUPPORT_EMAIL ? (
-          <>
-            Email <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>.
-          </>
-        ) : (
-          'Support by email isn’t set up yet. When it is, the address will be here.'
-        )}{' '}
-        Tell us your app version (Settings → About and updates), whether you use the Windows app or the browser version, and what happened.
-        A screenshot helps.
-      </p>
+        <h2 id="contact">Contact support</h2>
+        <p>
+          {SUPPORT_EMAIL ? (
+            <>
+              Email <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>.
+            </>
+          ) : (
+            'Support by email isn’t set up yet. When it is, the address will be here.'
+          )}{' '}
+          Tell us your app version (Settings → About and updates), whether you use the Windows app or the browser version, and what
+          happened. A screenshot helps.
+        </p>
+      </div>
     </article>
   </div>
 </Base>
-
-<style>
-  .layout {
-    display: grid;
-    gap: 2rem;
-    padding-top: clamp(2rem, 5vw, 3.5rem);
-  }
-  @media (min-width: 60rem) {
-    .layout {
-      grid-template-columns: 14rem minmax(0, 1fr);
-      gap: 3rem;
-    }
-    .toc {
-      position: sticky;
-      top: 5rem;
-      align-self: start;
-    }
-  }
-  .toc h2 {
-    font-size: 0.8rem;
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
-    color: var(--text-dim);
-    margin: 0.5rem 0;
-  }
-  .toc ul {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-  }
-  .toc a {
-    display: block;
-    padding: 0.35rem 0;
-    color: var(--text);
-    text-decoration: none;
-  }
-  .toc a:hover {
-    color: var(--accent);
-  }
-  kbd {
-    font-family: var(--mono);
-    font-size: 0.85em;
-    border: 1px solid var(--border);
-    border-bottom-width: 2px;
-    border-radius: 4px;
-    padding: 0.05em 0.4em;
-    background: var(--surface2);
-  }
-  .prose h2 {
-    padding-top: 1rem;
-    border-top: 1px solid var(--border);
-  }
-</style>

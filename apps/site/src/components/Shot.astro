@@ -1,54 +1,55 @@
 ---
-// A screenshot of the app in a window-like frame. Files live in public/screenshots/ (scripts/screenshots.ts);
-// browsers that read WebP get the smaller copies from scripts/webp.ts, phones the half-width one.
+// A picture of the app in a window's shape. Files live in public/screenshots/ (scripts/screenshots.ts), each with a WebP
+// copy at full and at half width (scripts/webp.ts), so a phone doesn't load more than it shows.
+import { pictureSize, webpName } from '../lib/shots.ts';
+
 interface Props {
-  src: string;
+  /** File name in public/screenshots/, e.g. "play.png". */
+  file: string;
   alt: string;
-  caption?: string;
+  /** How wide it is shown, as the `sizes` of an image. */
+  sizes?: string;
+  /** On the first screen: load it at once. Everything else waits until it is near. */
   eager?: boolean;
+  phone?: boolean;
 }
-const { src, alt, caption, eager = false } = Astro.props;
-const base = src.replace(/\.png$/, '');
-const webp = src.endsWith('.png') ? `${base}-720.webp 720w, ${base}.webp 1440w` : undefined;
+const { file, alt, sizes = '(max-width: 60rem) 100vw, 60rem', eager = false, phone = false } = Astro.props;
+const { width, height } = pictureSize(file);
+const half = width / 2;
 ---
 
-<figure class="shot">
-  <div class="frame">
-    <picture>
-      {webp && <source type="image/webp" srcset={webp} sizes="(max-width: 45rem) 100vw, 1100px" />}
-      <img
-        src={src}
-        alt={alt}
-        width="1440"
-        height="900"
-        loading={eager ? 'eager' : 'lazy'}
-        decoding="async"
-        fetchpriority={eager ? 'high' : 'auto'}
-      />
-    </picture>
-  </div>
-  {caption && <figcaption class="dim">{caption}</figcaption>}
-</figure>
+<picture class:list={['shot', { phone }]}>
+  <source
+    type="image/webp"
+    srcset={`/screenshots/${webpName(file, half)} ${half}w, /screenshots/${webpName(file)} ${width}w`}
+    sizes={sizes}
+  />
+  <img
+    src={`/screenshots/${file}`}
+    alt={alt}
+    width={width}
+    height={height}
+    loading={eager ? 'eager' : 'lazy'}
+    decoding="async"
+    fetchpriority={eager ? 'high' : 'auto'}
+  />
+</picture>
 
 <style>
   .shot {
-    margin: 0;
-  }
-  .frame {
-    border: 1px solid var(--border);
-    border-radius: 12px;
+    display: block;
     overflow: hidden;
-    background: #121417;
-    box-shadow:
-      0 1px 0 rgb(255 255 255 / 0.04) inset,
-      0 24px 60px -20px rgb(0 0 0 / 0.55);
+    border-radius: 14px;
+    /* The colour of the picture's own edge, until it is there. */
+    background: var(--shot);
+    box-shadow: var(--shot-shadow);
   }
-  .frame img {
+  .phone {
+    border-radius: min(36px, 12%);
+  }
+  img {
     display: block;
     width: 100%;
-  }
-  figcaption {
-    font-size: 0.9rem;
-    margin-top: 0.6rem;
+    height: auto;
   }
 </style>

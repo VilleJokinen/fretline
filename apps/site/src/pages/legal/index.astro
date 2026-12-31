@@ -4,7 +4,7 @@ import { LEGAL_PAGES, PRODUCT_NAME } from '../../site.config.ts';
 ---
 
 <Base title="Legal" description={`${PRODUCT_NAME} terms, privacy, refunds and licence.`}>
-  <div class="narrow doc">
+  <div class="wrap head">
     <h1>Legal</h1>
     <ul>
       {LEGAL_PAGES.map((p) => (
@@ -17,10 +17,15 @@ import { LEGAL_PAGES, PRODUCT_NAME } from '../../site.config.ts';
 </Base>
 
 <style>
-  .doc {
-    padding-top: clamp(2rem, 5vw, 3.5rem);
+  ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
   }
-  li {
-    margin: 0.5rem 0;
+  li a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.75rem;
+    font-size: 1.1875rem;
   }
 </style>

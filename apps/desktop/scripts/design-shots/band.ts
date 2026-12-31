@@ -7,8 +7,9 @@ import type { Browser, Page } from 'playwright';
 import { spawn, spawnSync } from 'node:child_process';
 import { readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { app, fakeMicrophone, NOW, player, profile, until } from './browser.ts';
+import { app, fakeMicrophone, history, NOW, player, profile, until, type Visit } from './browser.ts';
 import { onEnd } from './cleanup.ts';
+import type { PlayedTakes } from './takes.ts';
 
 const DESKTOP = join(import.meta.dirname, '../..');
 
@@ -18,7 +19,20 @@ export interface Band {
   close(): Promise<void>;
 }
 
-export async function startBand(browser: Browser, url: string): Promise<Band> {
+/**
+ * The band of the website's pictures: two people, both there, nothing written in the margin. The owner has practised the
+ * song and has the takes of `visit` in it, and the bandmate has recorded `theirs`.
+ */
+export interface Pair {
+  owner: [name: string, color: string];
+  mate: [name: string, color: string];
+  visit?: Visit;
+  theirs?: PlayedTakes;
+  /** Where the bandmate is at work: the bar from 0, and the string. In the bridge if left out. */
+  place?: { bar: number; string: number };
+}
+
+export async function startBand(browser: Browser, url: string, pair?: Pair): Promise<Band> {
   // Its own port and data folder, beside the ones the tests use.
   process.env.E2E_SYNC_PORT ??= '8791';
   process.env.E2E_PORT = new URL(url).port;
@@ -84,8 +98,14 @@ export async function startBand(browser: Browser, url: string): Promise<Band> {
       return email;
     };
 
-    const owner = await player(browser, url, { noTakes: true });
-    const email = await signIn(owner, 'Robin', '#a070d8');
+    const owner = await player(browser, url, pair?.visit ?? { noTakes: true });
+    // The server's clock is today's. The bandmate's take was made the evening before the day the app is shown.
+    if (pair)
+      await owner.context().routeWebSocket(/\/ws$/, (ws) => {
+        const server = ws.connectToServer();
+        server.onMessage((m) => ws.send(typeof m === 'string' ? m.replace(/"at":\d{13}/g, `"at":${NOW.getTime() - 83 * 900_000}`) : m));
+      });
+    const email = await signIn(owner, ...(pair?.owner ?? (['Robin', '#a070d8'] as const)));
     sync.setBands(email, Date.now() + 30 * 86_400_000);
     await app(owner, 'await a.account.refresh(true); await a.shared.shareSong(a.current);');
     await until(owner, "a.shared.state === 'online'", 15_000);
@@ -109,6 +129,42 @@ export async function startBand(browser: Browser, url: string): Promise<Band> {
       await app(page, `a.shared.addNote(${bar}, null, ${JSON.stringify(text)});`);
       await until(owner, `a.shared.notes.length === ${count}`, 10_000);
     };
+    const close = async (mate: Page) => {
+      await mate.context().close();
+      await owner.context().close();
+      await stop();
+    };
+    if (pair) {
+      const mate = await join_(...pair.mate);
+      if (pair.theirs)
+        await app(
+          mate,
+          `const { index, files } = ${JSON.stringify(pair.theirs)};
+           const bytes = (base64) => Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+           for (const [name, base64] of files) await a.recorderBackend.write(a.current.id, name, bytes(base64));
+           await a.recorderBackend.write(a.current.id, 'takes.json', new TextEncoder().encode(index));`,
+        );
+      // Opened again: what was practised and recorded meanwhile is read then.
+      await app(owner, `localStorage.setItem('fretline.stats.' + a.current.id, ${JSON.stringify(history())});`);
+      for (const page of [mate, owner]) {
+        await app(page, "const song = a.current; a.go('home'); await a.open(song);");
+        await until(page, "a.score && a.songData && a.shared.state === 'online'", 15_000);
+      }
+      if (pair.theirs) {
+        await until(owner, 'a.rec.takesOf(1).length === 1', 15_000);
+        await app(owner, 'await a.rec.choose(1, a.rec.takesOf(1)[0].id);');
+      }
+      const place = pair.place ?? { bar: 15, string: 1 };
+      await app(mate, "a.setMode('edit', 0);");
+      await mate.waitForTimeout(800);
+      await app(
+        mate,
+        `a.editor.caret = { ...a.editor.caret, bar: ${place.bar}, beat: 2, string: ${place.string} }; a.runEdit({ kind: 'move', move: 'nextBeat' });`,
+      );
+      await until(owner, 'a.shared.online.length === 2 && a.shared.members.length === 2', 10_000);
+      await app(owner, 'a.dismissToast(); document.activeElement?.blur();');
+      return { owner, close: () => close(mate) };
+    }
     const joni = await join_('Joni', '#5cb85c');
     await note(joni, 6, 'I play the root on 7 here, can you leave the low D out?', 1);
     await joni.context().close();
@@ -119,11 +175,7 @@ export async function startBand(browser: Browser, url: string): Promise<Band> {
     await app(owner, 'a.dismissToast(); document.activeElement?.blur();');
     return {
       owner,
-      close: async () => {
-        await mika.context().close();
-        await owner.context().close();
-        await stop();
-      },
+      close: () => close(mika),
     };
   } catch (e) {
     await stop();

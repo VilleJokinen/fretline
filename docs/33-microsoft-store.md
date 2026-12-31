@@ -71,7 +71,7 @@ Open issues (not fixed here):
 - Moving from the MSI/NSIS install to the Store copy starts with an empty library; there is no import of the old data dir yet.
 - After an uninstall, Claude Code's config still points at the deleted server, and Claude Desktop keeps the extension; both then fail to start the server.
 - Settings → About and updates still shows the GitHub text and the "Look for updates when the app starts" switch in the Store copy.
-- The logos have no scale or target-size variants (no `resources.pri`), so the taskbar icon may sit on a coloured plate. Run the Windows App Certification Kit before the first upload.
+- The logos have no scale or target-size variants (no `resources.pri`), so the taskbar icon may sit on a plate. The plate has the colour of the icon's own tile (`BackgroundColor` in the manifest), so the two look like one larger tile. Run the Windows App Certification Kit before the first upload.
 - The NSIS and Store copies can't run at the same time (single-instance lock).
 
 ## Submitting to the Store
@@ -93,7 +93,7 @@ Partner Center is Ville's: nothing here signs up for anything.
    - **Age ratings**: the IARC questionnaire.
    - **Packages**: upload the `.msix`. Device family: Desktop.
    - **Submission options → restricted capabilities**: explain `runFullTrust` ("Desktop app built with Tauri/Win32; runs as a full-trust process.") Explain the microphone use in the listing too ("Records guitar from audio interfaces and microphones for practice takes and transcription.").
-   - **Store listings**: description, at least one screenshot (1366×768 or larger), logos. Mention that the Claude integration downloads a separate MCP server from GitHub.
+   - **Store listings**: description, screenshots, the tile icon and the wide picture. All of them are in `apps/desktop/msix/store-listing/`, with their captions in its [README](../apps/desktop/msix/store-listing/README.md). Screenshots for desktop are PNG, 1366×768 to 3840×2160 and under 50 MB; one is required, at least four are recommended, ten is the most. The 1:1 tile icon (300×300) is strongly recommended. The 16:9 super hero art (1920×1080) is optional and must have no text. Poster and box art are not needed for an app. Mention that the Claude integration downloads a separate MCP server from GitHub.
    - **Notes for certification**: how to try the app without an account, and that the Claude server download is optional.
 6. **Submit.** Certification usually takes 1–3 business days. Failures come back with a report; fix and resubmit with a higher version.
 7. **Each release.** Bump the version as usual, `bun run package:msix`, upload in a new submission. The GitHub release and its MCP assets must exist first: the Store app downloads the Claude server matching its version from there.

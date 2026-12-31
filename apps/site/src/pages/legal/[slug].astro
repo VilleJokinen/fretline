@@ -21,44 +21,40 @@ const html = loadLegal(REPO_ROOT, page.files, {
 ---
 
 <Base title={page.title} description={`${PRODUCT_NAME} ${page.title}.`}>
-  <article class="narrow doc">
-    <h1>{page.title}</h1>
-    {html ? (
-      <div class="prose" set:html={html} />
-    ) : (
-      <div class="card soon">
-        <p>
-          <strong>Coming soon.</strong> This page is being written and will be here before {PRODUCT_NAME} goes on sale.
-        </p>
-        {SUPPORT_EMAIL && (
-          <p class="dim">
-            Questions in the meantime? Email <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>.
+  <div class="wrap reading">
+    <article class="sheet">
+      <h1>{page.title}</h1>
+      {html ? (
+        <div class="prose" set:html={html} />
+      ) : (
+        <div class="soon">
+          <p>
+            <strong>Coming soon.</strong> This page is being written and will be here before {PRODUCT_NAME} goes on sale.
           </p>
-        )}
-      </div>
-    )}
-    <nav class="others" aria-label="Other legal pages">
-      <ul>
-        {LEGAL_PAGES.filter((p) => p.slug !== page.slug).map((p) => (
-          <li>
-            <a href={`/legal/${p.slug}/`}>{p.title}</a>
-          </li>
-        ))}
-      </ul>
-    </nav>
-  </article>
+          {SUPPORT_EMAIL && (
+            <p class="dim">
+              Questions in the meantime? Email <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>.
+            </p>
+          )}
+        </div>
+      )}
+      <nav class="others" aria-label="Other legal pages">
+        <ul>
+          {LEGAL_PAGES.filter((p) => p.slug !== page.slug).map((p) => (
+            <li>
+              <a href={`/legal/${p.slug}/`}>{p.title}</a>
+            </li>
+          ))}
+        </ul>
+      </nav>
+    </article>
+  </div>
 </Base>
 
 <style>
-  .doc {
-    padding-top: clamp(2rem, 5vw, 3.5rem);
-  }
-  .soon p:last-child {
-    margin-bottom: 0;
-  }
   .others {
     margin-top: 3rem;
-    border-top: 1px solid var(--border);
+    border-top: 1px solid var(--line);
     padding-top: 1rem;
   }
   .others ul {
@@ -67,10 +63,11 @@ const html = loadLegal(REPO_ROOT, page.files, {
     margin: 0;
     display: flex;
     flex-wrap: wrap;
-    gap: 0.5rem 1.5rem;
+    gap: 0 1.5rem;
   }
   .others a {
-    display: inline-block;
-    padding: 0.4rem 0;
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.75rem;
   }
 </style>

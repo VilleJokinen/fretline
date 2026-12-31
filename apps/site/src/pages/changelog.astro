@@ -11,45 +11,47 @@ const fmt = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', ye
 ---
 
 <Base title="Changelog" description={`What's new in each version of ${PRODUCT_NAME}.`}>
-  <div class="wrap layout">
-    <header class="head">
-      <h1>Changelog</h1>
-      <p class="lead">
-        What changed in each version. The app updates itself; the browser version is always the latest. New versions are also in the{' '}
-        <a href="/changelog.xml">Atom feed</a>.
-      </p>
-    </header>
-    <nav class="versions" aria-label="Versions">
-      <ul>
-        {releases.map((r) => (
-          <li>
-            <a href={`#${r.id}`}>{r.version}</a>
-          </li>
+  <div class="wrap">
+    <div class="layout">
+      <header class="head">
+        <h1>Changelog</h1>
+        <p class="lead">
+          What changed in each version. The app updates itself; the browser version is always the latest. New versions are also in the{' '}
+          <a href="/changelog.xml">Atom feed</a>.
+        </p>
+      </header>
+      <nav class="toc versions" aria-label="Versions">
+        <ul>
+          {releases.map((r) => (
+            <li>
+              <a href={`#${r.id}`}>{r.version}</a>
+            </li>
+          ))}
+        </ul>
+      </nav>
+      <div class="sheet releases">
+        {releases.map((r, i) => (
+          <section class="release" aria-labelledby={r.id}>
+            <h2 id={r.id}>
+              {r.version}
+              {r.date && <time datetime={r.date}>{fmt.format(new Date(`${r.date}T00:00:00Z`))}</time>}
+            </h2>
+            {i < OPEN_RELEASES || !r.rest ? (
+              <div class="prose" set:html={r.html} />
+            ) : (
+              <>
+                {r.lead && <div class="prose" set:html={r.lead} />}
+                <details>
+                  <summary>
+                    {r.items === 1 ? '1 change' : `${r.items} changes`} in {r.version}
+                  </summary>
+                  <div class="prose" set:html={r.rest} />
+                </details>
+              </>
+            )}
+          </section>
         ))}
-      </ul>
-    </nav>
-    <div class="releases">
-      {releases.map((r, i) => (
-        <section class="release" aria-labelledby={r.id}>
-          <h2 id={r.id}>
-            {r.version}
-            {r.date && <time datetime={r.date}>{fmt.format(new Date(`${r.date}T00:00:00Z`))}</time>}
-          </h2>
-          {i < OPEN_RELEASES || !r.rest ? (
-            <div class="prose" set:html={r.html} />
-          ) : (
-            <>
-              {r.lead && <div class="prose" set:html={r.lead} />}
-              <details>
-                <summary>
-                  {r.items === 1 ? '1 change' : `${r.items} changes`} in {r.version}
-                </summary>
-                <div class="prose" set:html={r.rest} />
-              </details>
-            </>
-          )}
-        </section>
-      ))}
+      </div>
     </div>
   </div>
 </Base>
@@ -72,87 +74,64 @@ const fmt = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', ye
 <style>
   .layout {
     display: grid;
-    gap: 0 3rem;
-    padding-top: clamp(2rem, 5vw, 3.5rem);
     grid-template-columns: minmax(0, 1fr);
-  }
-  @media (min-width: 60rem) {
-    .layout {
-      grid-template-columns: minmax(0, 1fr) 10rem;
-    }
-    .head {
-      grid-column: 1 / -1;
-    }
-    .versions {
-      grid-column: 2;
-      grid-row: 2;
-      position: sticky;
-      top: 5rem;
-      align-self: start;
-      max-height: calc(100vh - 6rem);
-      overflow-y: auto;
-    }
-    .releases {
-      grid-row: 2;
-    }
+    gap: 1.5rem;
   }
   .versions ul {
-    list-style: none;
-    margin: 0;
-    padding: 0;
     display: flex;
     flex-wrap: wrap;
-    gap: 0.25rem 0.75rem;
+    gap: 0 1.1rem;
   }
-  @media (min-width: 60rem) {
+  @media (min-width: 62rem) {
+    .layout {
+      grid-template-columns: 13rem minmax(0, 1fr);
+      gap: 2.5rem;
+    }
+    .head {
+      grid-column: 2;
+    }
+    .versions {
+      grid-row: 2;
+      position: sticky;
+      top: 1.5rem;
+      align-self: start;
+      max-height: calc(100vh - 3rem);
+      overflow-y: auto;
+      padding: 0.25rem;
+    }
     .versions ul {
       flex-direction: column;
     }
   }
-  .versions a {
-    display: inline-block;
-    padding: 0.3rem 0;
-    font-family: var(--mono);
-    font-size: 0.92rem;
-    color: var(--text-dim);
-    text-decoration: none;
-  }
-  .versions a:hover {
-    color: var(--accent);
-  }
-  .release {
-    border-top: 1px solid var(--border);
-    margin-top: 2rem;
+  .release + .release {
+    border-top: 1px solid var(--line);
+    margin-top: 2.5rem;
+    padding-top: 2.5rem;
   }
   .release h2 {
     display: flex;
     flex-wrap: wrap;
     align-items: baseline;
-    gap: 0.75rem;
-    font-family: var(--mono);
+    gap: 0.25rem 0.75rem;
+    margin-top: 0;
   }
   time {
-    font-family: system-ui, sans-serif;
-    font-size: 1rem;
-    font-weight: 400;
-    color: var(--text-dim);
+    font-size: 0.9375rem;
+    font-weight: 500;
+    letter-spacing: 0;
+    color: var(--dim);
   }
   details {
-    margin: 0.5rem 0 1rem;
+    margin: 0.25rem 0 0;
   }
   summary {
     cursor: pointer;
-    color: var(--text-dim);
-    padding: 0.25rem 0;
+    color: var(--dim);
+    min-height: 2.75rem;
+    padding: 0.6rem 0;
     width: fit-content;
   }
   summary:hover {
-    color: var(--accent);
-  }
-  details[open] summary {
-    margin-bottom: 0.5rem;
-  }
-  .release .prose > :global(p:first-child) {
-    font-size: 1.05rem;
+    color: var(--ink);
   }
 </style>
