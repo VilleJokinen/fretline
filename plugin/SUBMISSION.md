@@ -70,7 +70,7 @@ Not a problem: the server makes no network connections (`network.hosts` is empty
 
 Paste into the submission's testing notes:
 
-> 1. Install {{PRODUCT_NAME}} for Windows from {{DOWNLOAD_URL}} (free; the Claude connection needs no account or paid plan). Start it once, then open Library → Open a demo song.
+> 1. Install {{PRODUCT_NAME}} for Windows from {{DOWNLOAD_URL}} (free; the Claude connection needs no account or paid plan). Start it once, then open the demo song on its start page.
 > 2. Make sure Node.js 20+ is installed, install the plugin in Claude Code, and restart Claude Code.
 > 3. Ask: "Is {{PRODUCT_NAME}} running?" (`get_app_status`), then "List my songs" (`list_songs`).
 > 4. Ask: "Write a 16-bar blues shuffle in A with bass and drums." Claude calls `get_format_spec`, `create_song` (the song opens in the app) and `critique_song`.

@@ -93,7 +93,7 @@ Partner Center is Ville's: nothing here signs up for anything.
    - **Age ratings**: the IARC questionnaire.
    - **Packages**: upload the `.msix`. Device family: Desktop.
    - **Submission options → restricted capabilities**: explain `runFullTrust` ("Desktop app built with Tauri/Win32; runs as a full-trust process.") Explain the microphone use in the listing too ("Records guitar from audio interfaces and microphones for practice takes and transcription.").
-   - **Store listings**: description, at least one screenshot (1366×768 or larger), logos. Mention that the Claude integration downloads a separate MCP server from GitHub.
+   - **Store listings**: description, screenshots, the tile icon and the wide picture. All of them are in `apps/desktop/msix/store-listing/`, with their captions in its [README](../apps/desktop/msix/store-listing/README.md). Screenshots for desktop are PNG, 1366×768 to 3840×2160 and under 50 MB; one is required, at least four are recommended, ten is the most. The 1:1 tile icon (300×300) is strongly recommended. The 16:9 super hero art (1920×1080) is optional and must have no text. Poster and box art are not needed for an app. Mention that the Claude integration downloads a separate MCP server from GitHub.
    - **Notes for certification**: how to try the app without an account, and that the Claude server download is optional.
 6. **Submit.** Certification usually takes 1–3 business days. Failures come back with a report; fix and resubmit with a higher version.
 7. **Each release.** Bump the version as usual, `bun run package:msix`, upload in a new submission. The GitHub release and its MCP assets must exist first: the Store app downloads the Claude server matching its version from there.

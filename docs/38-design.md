@@ -198,7 +198,9 @@ Phosphor (open licence): regular at rest, filled when on, bold under 16 px. 17 p
 
 A guitar pick lying on its side, which is also a play button, in the colours of verse, chorus and solo on a tile of `on-paint`. No letter and no name, so it survives a change of name. There is one drawing, `apps/desktop/src-tauri/app-icon.svg`; `bun run icons:app` makes every other file from it (`scripts/app-icon.ts`): the desktop icons, `public/icons`, both favicons, the touch icons and the mark. Under 64 px each size has edges of its own, on whole pixels, with gaps of at least one.
 
-The mark is the pick without its tile, 40 px in the navigation and on the website. That, and the three blocks and labels on the website's home page, are the only places outside a song that use the part colours. The mark looks the same in both themes.
+The mark is the pick without its tile, 40 px in the navigation and on the website. That, and the three blocks and labels on the website's home page (the blocks are in its link preview too), are the only places outside a song that use the part colours. The mark looks the same in both themes.
+
+Pictures of the app for the website, the README and the Microsoft Store come from `bun run site:screenshots`, link previews and the Store's wide picture from `bun run site:og` ([apps/site](../apps/site/README.md)). They show the app as it is, with nothing painted in or written over.
 
 ## Motion
 

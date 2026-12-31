@@ -14,10 +14,10 @@ const toc = [
   { id: 'contact', label: 'Contact' },
 ];
 const shots = [
-  { file: 'play.png', title: 'Play', alt: 'A song playing: tab score, section bar and transport.' },
-  { file: 'practice.png', title: 'Practice mode', alt: 'Practice mode: large bar and speed readouts over a looped verse at 70 %.' },
-  { file: 'edit.png', title: 'Edit', alt: 'Edit mode: a guitar tab with the note palette and a caret on bar 4.' },
-  { file: 'takes.png', title: 'Takes', alt: 'Tracks mode: guitar, bass and drums with a recorded guitar take.' },
+  { file: 'play.png', title: 'Play', alt: 'A song playing: the tab, the map of its parts and the controls at the bottom.' },
+  { file: 'practice.png', title: 'Focus', alt: 'Focus: large bar and speed readouts over a looped verse at 70 %.' },
+  { file: 'edit.png', title: 'Edit', alt: 'Edit mode: a guitar tab with the toolbar above it and the caret in bar 4.' },
+  { file: 'takes.png', title: 'Tracks', alt: 'Tracks: guitar, bass and drums, with two guitar takes and a bandmate’s bass take.' },
 ];
 const host = SITE_URL.replace(/^https?:\/\//, '');
 const proNow = LAUNCH_OFFER ? PRICES.proLaunch : PRICES.pro;
@@ -54,8 +54,8 @@ const proNow = LAUNCH_OFFER ? PRICES.proLaunch : PRICES.pro;
     </p>
     <p>
       For practice, {PRODUCT_NAME} loops any section, slows it down and runs a speed trainer that raises the tempo as the passes get clean.
-      Practice stats show the clean tempo per section and which bars still trip you up. It reads Guitar Pro, MusicXML and alphaTex files,
-      and can optionally connect to Claude to write songs and exercises.
+      Progress shows the clean tempo per part and which bars still trip you up. It reads Guitar Pro, MusicXML and alphaTex files, and can
+      optionally connect to Claude to write songs and exercises.
     </p>
     <p>
       {PRODUCT_NAME} is free to use. Pro ({price(proNow)} once) adds recording, WAV export of the mix and stats. Bands adds shared songs and
@@ -124,7 +124,7 @@ const proNow = LAUNCH_OFFER ? PRICES.proLaunch : PRICES.pro;
       <strong>Loop and speed trainer:</strong> loop a section, slow it down, and let the tempo climb as you play it clean.
     </li>
     <li>
-      <strong>Practice stats:</strong> minutes, clean tempo per section, the bars that trip you up, a daily goal.
+      <strong>Progress:</strong> minutes, clean tempo per part, the bars that trip you up, a daily goal.
     </li>
     <li>
       <strong>Tab editor:</strong> keyboard-first, for guitar, bass, drums and keys.

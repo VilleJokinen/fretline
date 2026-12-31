@@ -75,7 +75,7 @@ export const COMPARISON: { group: string; rows: CompareRow[] }[] = [
       { feature: 'Player with mixer, solo and mute', free: true, pro: true, bands: true },
       { feature: 'Loop any bars or a whole section', free: true, pro: true, bands: true },
       { feature: 'Slow down and speed up', free: true, pro: true, bands: true },
-      { feature: 'Count-in and metronome', free: true, pro: true, bands: true },
+      { feature: 'Count-in and click (metronome)', free: true, pro: true, bands: true },
       { feature: 'Speed trainer', free: true, pro: true, bands: true },
       { feature: 'Daily practice goal and streak', free: true, pro: true, bands: true },
       { feature: 'Practice history and stats per section', free: false, pro: true, bands: 'With Pro' },

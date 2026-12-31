@@ -55,3 +55,21 @@ test('every picture of the app exists and says what it shows', () => {
     if (file) expect(existsSync(join(SHOTS_DIR, file))).toBe(true);
   }
 });
+
+test("the Store page's pictures have sizes the Store takes, and captions that fit", () => {
+  const dir = join(SRC, '../../desktop/msix/store-listing');
+  const rows = [...readFileSync(join(dir, 'README.md'), 'utf8').matchAll(/^\| `(\d-[a-z]+\.png)` \| (.+) \|$/gm)];
+  expect(rows.map((m) => m[1]!)).toEqual(globSync('[0-9]-*.png', { cwd: dir }).sort());
+  const size = (file: string) => {
+    const png = readFileSync(join(dir, file));
+    return [png.readUInt32BE(16), png.readUInt32BE(20)] as const;
+  };
+  for (const [, file, caption] of rows) {
+    const [w, h] = size(file!);
+    expect(w).toBeWithin(1366, 3841);
+    expect(h).toBeWithin(768, 2161);
+    expect(caption!.length).toBeLessThanOrEqual(200);
+  }
+  expect(size('icon-300.png')).toEqual([300, 300]);
+  expect(size('hero-1920x1080.png')).toEqual([1920, 1080]);
+});

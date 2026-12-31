@@ -6,7 +6,7 @@
 
 A desktop practice player for guitar and bass tabs with backing tracks. Claude can write songs and exercises straight into the app over MCP (Model Context Protocol). You can also import Guitar Pro, MusicXML and alphaTex files.
 
-![Fretline showing Glass Harbor, a Claude-written song, with the section timeline and transport at the bottom](docs/img/player.png)
+![A song playing in Fretline: the tab with its parts named in their colours and Verse 1 looped at 70 %, over the map of the song and the controls](docs/img/player.png)
 
 ```
 Claude (Desktop / Code) ──MCP──▶ fretline-mcp ──files──▶ Fretline app ──▶ tab + synth playback
@@ -22,10 +22,10 @@ Claude (Desktop / Code) ──MCP──▶ fretline-mcp ──files──▶ Fre
 **Player**
 
 - Tab rendering with a box around the notes to play now and a colour for each part of the song, in a **Page**, **Strip** or **Highway** view (**V** cycles them; powered by [alphaTab](https://alphatab.net)).
-- Multi-track playback: guitar, bass, drums, keys. The **Mix** popover (**X**) sets solo, mute, volume, pan, reverb and sound, and marks your own part (★) so **Mute me** (**P**) silences it. **F** shows a fretboard under the score.
+- Multi-track playback: guitar, bass, drums, keys. The **Mix** panel (**X**) sets solo, mute, volume, pan, reverb and sound, and marks your own part (★) so **Mute me** (**P**) silences it. **F** shows a fretboard under the score.
 - Speed from 25 % to 200 % with no pitch change (it's synthesized from notes, not stretched audio).
 - Alternate tunings (Drop D, Drop C#, Eb, 7-string and others).
-- A section timeline under the score: click a section to go there and pick it for the loop.
+- The map of the song under the score, a block for each part: click one to go there and pick it for the loop.
 - **Ctrl+K** search for the song's parts, your songs and everything the app can do. Every action has a rebindable shortcut, and **F1** shows them all.
 
 **Practice**
@@ -138,7 +138,7 @@ The standalone binaries are also on each release (`fretline-mcp-<os>-<arch>.gz`)
 
 Then ask Claude something like *"Write me a Drop C# palm-mute exercise that starts at 120 BPM and open it in Fretline"*. The song appears in the library and opens in the player.
 
-![Looping the first chorus with the speed trainer ramping from 76 % to 100 %](docs/img/speed-trainer.png)
+![Verse 1 looped at 70 %, with the trainer’s window open: start at 65 %, go up 5 % after 3 passes, stop at 100 %](docs/img/speed-trainer.png)
 
 ## Song format
 

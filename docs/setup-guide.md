@@ -56,19 +56,19 @@ The built-in sounds are small (1.3 MB) and thin. The optional sound pack is Gene
 
 Fretline offers it in a line at the top once you have played a song. Or, at any time:
 
-1. Open **Settings** and click **Audio** in the sidebar.
-2. Under **Sounds**, click **Download better sounds**. Wait for the percentage to reach 100. The app verifies the file before using it and selects it in the **Sounds** list automatically.
+1. Open **Settings** and click **Sound** in the sidebar.
+2. Under **Instruments**, click **Download better sounds**. Wait for the percentage to reach 100. The app verifies the file before using it and selects it there by itself.
 3. Press play on any song. Sounds load for a few seconds the first time.
 
-The button needs an internet connection and disappears once the pack is installed. You can switch back any time by picking another entry under **Sounds**.
+The button needs an internet connection and disappears once the pack is installed. You can switch back any time by picking another one under **Instruments**.
 
 ### Use your own SoundFont instead
 
-Click **Add a SoundFont…** in the same section and pick any General MIDI `.sf2` or `.sf3` file. It is copied into Fretline's data folder and shows up in the **Sounds** list; its **Remove** button deletes it. Large files use a lot of memory; files over 512 MB are refused.
+Click **Add a SoundFont** in the same place and pick any General MIDI `.sf2` or `.sf3` file. It is copied into Fretline's data folder and shows up under **Instruments**; its **Remove** button deletes it. Large files use a lot of memory; files over 512 MB are refused.
 
 ### Optional: reverb
 
-The **Reverb** slider in the same section is off to start with. Raise it to add room sound to songs that don't set their own reverb.
+The **Reverb** slider under **Volume** is off to start with. Raise it to add room sound to songs that don't set their own reverb.
 
 ### Per-track sounds
 
@@ -81,5 +81,5 @@ Each track also has its own instrument (for example nylon guitar or slap bass) i
 | Claude doesn't see Fretline tools | Quit Claude Desktop completely and restart it. Check the extension is enabled. |
 | "Install in Claude Desktop" shows no dialog in Claude Desktop | Fretline says under the button what it found. Make sure Claude Desktop is installed, started and signed in, then click **Install** again. Still nothing: click **Show in folder** and install `fretline.mcpb` by hand from Claude Desktop's **Settings → Extensions → Advanced settings → Install Extension…** (step 4 above). Update Claude Desktop if that menu is missing. |
 | Install Extension closes or does nothing in Claude Desktop | That is on Claude Desktop's side; update it to the latest version. On a work (Team or Enterprise) account an admin policy may block custom extensions: use the [Claude Code](#claude-code-instead-of-claude-desktop) route or the manual config in Settings → Claude instead. |
-| Sound download fails | Check your connection and try again; if it keeps failing, download the `.sf2` yourself and use **Add a SoundFont…**. |
+| Sound download fails | Check your connection and try again; if it keeps failing, download the `.sf2` yourself and use **Add a SoundFont**. |
 | Songs sound the same after downloading | In **Settings → Sound**, check that GeneralUser GS is the one picked under **Instruments**, not the built-in sounds. |
