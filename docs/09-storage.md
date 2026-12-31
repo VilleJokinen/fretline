@@ -160,7 +160,7 @@ The heartbeat's `openSongId` is null for the built-in demo songs, and `position.
 }
 ```
 
-`claude.defaultTuning` is exposed through `get_format_spec`, so Claude uses the user's tuning without being told every time. `claude.reviewSharedEdits` (default `true`) makes Claude's edits to shared songs wait as a draft for review ([34](34-review-claude-edits.md)). `updates` controls the startup update check ([12](12-dev-setup.md#updates)); `skipVersion` is the version the user chose to skip. `profile` is who you are in shared projects ([22](22-shared-projects.md#identity)): the id is made on first run (16 random base-36 characters, no account), name and colour are set in Settings → Sharing.
+`claude.defaultTuning` is exposed through `get_format_spec`, so Claude uses the user's tuning without being told every time. `claude.reviewSharedEdits` (default `true`) makes Claude's edits to shared songs wait as a draft for review ([34](34-review-claude-edits.md)). `updates` controls the startup update check ([12](12-dev-setup.md#updates)); `skipVersion` is the version the user chose to skip. `profile` is who you are in shared projects ([22](22-shared-projects.md#identity)): the id is made on first run (16 random base-36 characters, no account), name and colour are set in Settings → Bands.
 
 ## Song summaries
 

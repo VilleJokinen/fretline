@@ -32,7 +32,7 @@
     place-items: center;
     border-radius: 50%;
     color: var(--on-paint);
-    font-size: 12px;
+    font-size: 12.5px;
     font-weight: 700;
     line-height: 1;
   }

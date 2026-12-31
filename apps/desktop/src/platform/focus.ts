@@ -2,12 +2,14 @@
 // Enter or Space does nothing (or something else) until Tab finds a control again.
 import { tick } from 'svelte';
 
-const nowhere = () => !document.activeElement || document.activeElement === document.body;
+export const nowhere = () => !document.activeElement || document.activeElement === document.body;
+/** On no control: nowhere, or on the window or the page itself, where a press beside the controls puts it. */
+export const onNoControl = () => nowhere() || document.activeElement!.matches('dialog, #page');
 
 /** After a step in a dialog replaced its own button: the next step's main button, or the first one that works. */
 export async function focusNextStep(dialog: HTMLElement | null | undefined): Promise<void> {
   await tick();
-  if (!dialog || !nowhere()) return;
+  if (!dialog || !onNoControl()) return;
   (
     dialog.querySelector<HTMLElement>('button.primary:not(:disabled)') ?? dialog.querySelector<HTMLElement>('button:not(:disabled)')
   )?.focus();
@@ -154,8 +156,8 @@ export function heldByKeys(target: EventTarget | null): boolean {
   return !!el.closest('[role="menu"]') || el === held;
 }
 
-const CONTROLS = 'button, a[href], input, select, textarea, [tabindex="0"]';
-const works = (el: HTMLElement) => el.isConnected && !el.matches(':disabled') && el.getClientRects().length > 0;
+export const CONTROLS = 'button, a[href], input, select, textarea, [tabindex="0"]';
+export const works = (el: HTMLElement) => el.isConnected && !el.matches(':disabled') && el.getClientRects().length > 0;
 let watch: MutationObserver | undefined;
 
 /**

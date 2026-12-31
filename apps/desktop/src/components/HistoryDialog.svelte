@@ -4,6 +4,7 @@
   before (library/changes.ts), for the rows that have been on the screen.
 -->
 <script lang="ts">
+  import { tick } from 'svelte';
   import type { Song } from '@fretline/song-core';
   import type { App } from '../app.svelte.ts';
   import { changeWords, songChanges } from '../library/changes.ts';
@@ -137,6 +138,8 @@
 
   // What was there before the last restore, one press away. The message with Undo would be behind this window.
   let back = $state.raw<Row['restore'] | null>(null);
+  let undone: HTMLElement | null = null;
+  let list = $state<HTMLElement>();
   let failed = $state('');
   let busy = $state(false);
   async function restore(to: Row['restore'], undo: boolean) {
@@ -147,6 +150,9 @@
     if (await to()) back = undo ? null : (was?.restore ?? null);
     else failed = app.toast ?? 'It couldn’t be restored. Try again.';
     busy = false;
+    await tick();
+    // To Undo, or after that to what can be restored now.
+    if (!failed) (undone ?? list?.querySelector('button'))?.focus();
   }
   $effect(() => {
     void id;
@@ -169,7 +175,7 @@
     {#if shared}
       Who changed what, one line for each time somebody edited. Restore brings the song back to how it was after that, for everyone.
     {:else}
-      The last 20 versions. Restore makes an older one the newest, so nothing is lost.
+      The last 20 versions. Restoring one makes it the newest version, so you can undo that too.
     {/if}
   </p>
   {#if blocked}
@@ -177,13 +183,13 @@
   {/if}
   {#if failed}<p class="err" role="alert">{failed}</p>{/if}
   {#if back}
-    <div class="restored" role="status">
+    <div class="restored" role="status" {@attach (el) => ((undone = el.querySelector('button')), () => (undone = null))}>
       <span>Restored. It is the newest version now.</span>
       <Button size="small" disabled={busy || !!blocked} onclick={() => void restore(back!, true)}>Undo</Button>
     </div>
   {/if}
   {#if rows.length}
-    <ul>
+    <ul bind:this={list}>
       {#each rows as r (r.key)}
         <li {@attach seen(r.key, r.what)}>
           {#if shared}

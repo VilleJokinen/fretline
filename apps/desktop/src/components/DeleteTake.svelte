@@ -2,6 +2,7 @@
      as leaving a band does in the library; a take of one's own deletes at once, with Undo. -->
 <script lang="ts">
   import { tick } from 'svelte';
+  import { escapeCancels } from '../platform/escape.ts';
   import type { IconComponent } from '../ui/Icon.svelte';
 
   let {
@@ -31,19 +32,10 @@
     await tick();
     button?.focus();
   }
-
-  // Escape backs out of the question, not out of the window around it.
-  function onkeydown(e: KeyboardEvent) {
-    if (e.key !== 'Escape') return;
-    e.preventDefault();
-    e.stopPropagation();
-    void back();
-  }
 </script>
 
 {#if asking}
-  <!-- svelte-ignore a11y_no_noninteractive_element_interactions: Escape, from the buttons inside. -->
-  <span class="ask" role="group" aria-label="Delete {name} for everyone?" {onkeydown}>
+  <span class="ask" role="group" aria-label="Delete {name} for everyone?" use:escapeCancels={() => void back()}>
     <span class="question"><strong>Delete {name} for everyone?</strong> The recording goes from the whole band’s song, and can’t be brought back.</span>
     <button bind:this={no} class="ghost" onclick={() => void back()} aria-label="Cancel, keep {name}">Cancel</button>
     <button class={cls} {disabled} onclick={() => ((asking = false), onDelete())} aria-label="Delete {name} for everyone">Delete</button>

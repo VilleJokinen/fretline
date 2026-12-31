@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tick } from 'svelte';
   import { BASS_TUNINGS, bassPresetFor, bassPresetNames, GUITAR_TUNINGS, LIMITS, STRING_COUNTS, firstAscendingString, parsePitch, type Track } from '@fretline/song-core';
   import type { App } from '../app.svelte.ts';
   import Button from '../ui/Button.svelte';
@@ -15,6 +16,7 @@
   import { noteName } from './tuningNames.ts';
 
   let { app }: { app: App } = $props();
+  let list = $state<HTMLElement>();
   let keep = $state<'pitches' | 'frets'>('pitches');
 
   const KINDS = {
@@ -67,11 +69,18 @@
     if (n < min || n > max) return;
     custom.pitches = delta > 0 ? [...custom.pitches, custom.pitches.at(-1) ?? 'E2'] : custom.pitches.slice(0, -1);
   }
+  /** Back to the list the tuning by hand was chosen from. */
+  async function leaveCustom() {
+    const id = custom?.id;
+    custom = null;
+    await tick();
+    list?.querySelector<HTMLElement>(`[data-track="${id}"] .tuning select`)?.focus();
+  }
   function applyCustom(t: Track) {
     if (!custom || customError) return;
     const tuning = custom.pitches.map((p) => p.trim());
     app.runEdit({ kind: 'retune', trackId: t.id, tuning, keep, name: custom.name.trim() || undefined });
-    custom = null;
+    void leaveCustom();
   }
   function onTuning(t: Track, value: string) {
     if (value === CUSTOM) openCustom(t);
@@ -94,18 +103,18 @@
   function onkeydown(e: KeyboardEvent) {
     if (e.key !== 'Escape' || e.defaultPrevented || !custom) return;
     e.preventDefault();
-    custom = null;
+    void leaveCustom();
   }
 </script>
 
 <Window title="Tracks and tuning" open={app.trackSetupOpen} width={720} onclose={close} {onkeydown}>
   <p>Changes apply right away. Ctrl+Z in Edit undoes them.</p>
   {#if song}
-    <ul>
+    <ul bind:this={list}>
       {#each song.tracks as t, i (t.id)}
         {@const Kind = KINDS[t.kind].icon}
         {@const why = stays(t)}
-        <li class="card">
+        <li class="card" data-track={t.id}>
           <div class="line">
             <span class="kind"><Kind size={22} /><span class="sr-only">{KINDS[t.kind].name}</span></span>
             <div class="name"><Field aria-label="Track {i + 1} name" maxlength={40} value={t.name} onchange={(e) => rename(t, e.currentTarget)} /></div>
@@ -161,7 +170,7 @@
               <p class:err={customError} role="status">{customError || 'String 1 is the highest.'}</p>
               <div class="apply">
                 <div class="name"><Field aria-label="{t.name} tuning name" placeholder="A name for it, if you like" maxlength={40} bind:value={custom.name} /></div>
-                <Button kind="plain" onclick={() => (custom = null)}>Cancel</Button>
+                <Button kind="plain" onclick={() => void leaveCustom()}>Cancel</Button>
                 <Button type="submit" disabled={!!customError}>Apply tuning</Button>
               </div>
             </form>

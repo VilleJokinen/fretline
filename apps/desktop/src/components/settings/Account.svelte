@@ -60,8 +60,8 @@
   <p>Deletes your account, including your backup. Songs on this device stay.</p>
   <p>
     Shared songs you own pass to the bandmate with an account who has been there longest, editors first. One where nobody else has an account is
-    deleted, recordings included. What you added stays with the band. To choose who takes over, open the song's invite link first and press Make
-    owner.
+    deleted, recordings included. What you added stays with the band. To choose who takes over, open the song's
+    Share window first, then Who can edit, and press Make owner.
   </p>
   {#if account.deleting}
     <p>

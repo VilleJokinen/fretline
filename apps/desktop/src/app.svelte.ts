@@ -188,7 +188,7 @@ export interface ToastAction {
   dismiss?: () => void;
 }
 
-/** One track's takes in the Share window. */
+/** What the Share window was opened for. */
 export interface ShareAsk {
   /** The song. Without one it is about a band (`shared.about`), from that band's page. */
   entry: SongEntry | null;
@@ -200,6 +200,7 @@ export interface ShareAsk {
   done?: string;
 }
 
+/** One track's takes in the Share window. */
 export interface ShareTrack {
   key: string;
   name: string;

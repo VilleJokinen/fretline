@@ -7,6 +7,7 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
   import type { HTMLDialogAttributes } from 'svelte/elements';
+  import { keepFocus } from '../platform/keepFocus.ts';
   import IconButton from './IconButton.svelte';
   import X from './icons/X.svelte';
 
@@ -57,12 +58,20 @@
     }
     if (!open && dialog.open) dialog.close();
   });
+  $effect(() => (open ? keepFocus(dialog) : undefined));
 
   /** Close now instead of when `open` has changed, so that the focus is back before what comes next. */
   export function close() {
     dialog.close();
   }
 </script>
+
+<!-- The control that had the focus is gone and no other has it yet: Esc is still the window's. -->
+<svelte:document
+  onkeydown={(e) => {
+    if (open && dialog.open && e.key === 'Escape' && e.target === document.body) onkeydown?.(e as KeyboardEvent & { currentTarget: never });
+  }}
+/>
 
 <!-- The keys belong to the window while it is open, not to the player. The close event comes a little later: one from
      before it was opened again is none of our business. -->

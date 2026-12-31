@@ -99,7 +99,7 @@
     padding: 1px 6px;
     border-radius: 6px;
     color: var(--dim);
-    font-size: 12px;
+    font-size: 12.5px;
     font-weight: 700;
   }
   .clip-light.on,

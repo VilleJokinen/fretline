@@ -5,7 +5,7 @@
   import { ACTION_ICONS, groupOf, partWords, rankPalette, type PaletteItem } from '../palette/palette.ts';
   import { sectionLabel } from '../player/timeline.ts';
   import { ACTION_LABELS, OLD_LABELS, OLD_WORDS } from '../shortcuts/names.ts';
-import { ACTIONS, keyLabel } from '../shortcuts/shortcuts.ts';
+  import { ACTIONS, keyLabel } from '../shortcuts/shortcuts.ts';
   import { EDIT_PALETTE } from '../editor/help.ts';
   import { PAGE_ACTIONS } from '../app.svelte.ts';
   import { partVar } from '../theme/partColor.ts';

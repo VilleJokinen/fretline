@@ -5,6 +5,9 @@
 <script lang="ts">
   import { onDestroy, tick, untrack } from 'svelte';
   import type { App } from '../../app.svelte.ts';
+  import { escapeCancels } from '../../platform/escape.ts';
+  import { onNoControl } from '../../platform/focus.ts';
+  import { keepFocus } from '../../platform/keepFocus.ts';
   import IconButton from '../../ui/IconButton.svelte';
   import CaretLeft from '../../ui/icons/CaretLeft.svelte';
   import X from '../../ui/icons/X.svelte';
@@ -92,7 +95,7 @@
     before = { section, part };
     body.scrollTop = 0;
     void tick().then(() => {
-      if (document.activeElement && document.activeElement !== document.body) return;
+      if (!onNoControl()) return;
       const to = part ? body.parentElement!.querySelector<HTMLElement>('.back') : body.querySelector<HTMLElement>(`[data-part="${was}"]`);
       if (to) to.focus();
       else focusNav();
@@ -101,18 +104,17 @@
   // The next time starts at the section, not in the middle of something. What was typed is kept (view.svelte.ts).
   onDestroy(() => (view.part = null));
 
-  function onkeydown(e: KeyboardEvent) {
+  /** Esc goes back a step, as the button there does. In a search field with something in it, it empties that. */
+  function escape(e: KeyboardEvent): boolean | void {
     const at = e.target;
-    // In a search field with something in it, Esc empties that.
-    if (e.key !== 'Escape' || e.isComposing || !view.part || (at instanceof HTMLInputElement && at.type === 'search' && at.value)) return;
-    e.preventDefault();
-    e.stopPropagation();
+    if (!view.part || (at instanceof HTMLInputElement && at.type === 'search' && at.value)) return false;
     view.back();
   }
+  /** The window does this itself. */
+  const keep = (el: HTMLElement) => (inWindow ? undefined : keepFocus(el));
 </script>
 
-<!-- svelte-ignore a11y_no_static_element_interactions: Esc goes back a step, as the button there does. -->
-<div class="settings" class:page={!inWindow} {onkeydown}>
+<div class="settings" class:page={!inWindow} use:escapeCancels={escape} {@attach keep}>
   <nav aria-label="Settings sections" bind:this={nav}>
     {#if inWindow}<h2>Settings</h2>{/if}
     {#each SECTIONS as s, i (s.id)}
@@ -169,6 +171,11 @@
     min-height: 38px;
     padding: 0 11px;
     text-align: left;
+  }
+  @media (pointer: coarse) {
+    nav button {
+      min-height: 44px;
+    }
   }
   nav button :global(.icon) {
     flex: none;

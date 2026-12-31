@@ -1,6 +1,6 @@
 <!-- Who can edit a band's songs, its open invite links and what its recordings take. Only the owner can change who is in it. -->
 <script lang="ts">
-  import { untrack } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import type { App } from '../../app.svelte.ts';
   import { escapeCancels } from '../../platform/escape.ts';
   import Avatar from '../../ui/Avatar.svelte';
@@ -14,6 +14,14 @@
   const focus = (el: HTMLElement) => void el.querySelector('button')?.focus();
 
   let asking = $state<{ id: string; what: 'remove' | 'owner' } | null>(null);
+  let list = $state<HTMLElement>();
+  /** "No": back to the button that asked. */
+  async function no() {
+    const was = asking;
+    asking = null;
+    await tick();
+    list?.querySelector<HTMLElement>(`[data-asks="${was?.what} ${was?.id}"]`)?.focus();
+  }
   let copied = $state('');
   function yes() {
     const now = asking;
@@ -66,13 +74,13 @@
 
 {#if people.length}
   <h3>People</h3>
-  <ul>
+  <ul bind:this={list}>
     {#each people as m (m.id)}
       {@const away = sh.targetOpen && !sh.online.includes(m.id)}
       <li
         use:escapeCancels={() => {
           if (asking?.id !== m.id) return false;
-          asking = null;
+          void no();
         }}
       >
         <span class:away><Avatar name={m.name || 'Bandmate'} color={m.color} said /></span>
@@ -85,13 +93,13 @@
             {@const what = asking.what}
             <span class="acts" {@attach focus}>
               <span class="ask">{what === 'remove' ? `Remove ${m.name}?` : `Make ${m.name} the owner?`}</span>
-              <Button size="small" onclick={() => (asking = null)}>No</Button>
+              <Button size="small" onclick={() => void no()}>No</Button>
               <Button size="small" kind="danger" onclick={yes}>Yes</Button>
             </span>
           {:else}
             <span class="acts">
-              <Button size="small" kind="plain" aria-label="Make {m.name} the owner" onclick={() => (asking = { id: m.id, what: 'owner' })}>Make owner</Button>
-              <Button size="small" kind="danger" aria-label="Remove {m.name}" onclick={() => (asking = { id: m.id, what: 'remove' })}>Remove</Button>
+              <Button size="small" kind="plain" data-asks="owner {m.id}" aria-label="Make {m.name} the owner" onclick={() => (asking = { id: m.id, what: 'owner' })}>Make owner</Button>
+              <Button size="small" kind="danger" data-asks="remove {m.id}" aria-label="Remove {m.name}" onclick={() => (asking = { id: m.id, what: 'remove' })}>Remove</Button>
             </span>
           {/if}
         {/if}
