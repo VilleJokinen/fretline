@@ -4009,7 +4009,7 @@ export class App {
     if (!rec.open) return;
     await rec.start();
     if (rec.status === 'idle' && rec.message) this.notify(rec.message);
-    if (this.mode !== 'tracks') await rec.setOpen(false);
+    if (this.mode !== 'tracks') void rec.setOpen(false);
   }
 
   // ── Edit mode (tab editor preview) ───────────────────────────────────────

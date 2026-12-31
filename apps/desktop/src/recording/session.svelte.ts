@@ -78,6 +78,9 @@ const STILL_MS = 2000;
 const LATE_MS = 500;
 /** The song began this far from where the take was started: the user went there during the count-in. */
 const MOVED_MS = 1000;
+/** Record, and an input that has to wait for another one, give up after this long. */
+const WAIT_MS = 3000;
+const LATE = Symbol('late');
 
 /** Pause, and resolve once the player says it isn't playing: true, or false when it hasn't said so after `ms`. */
 export function stopped(
@@ -347,8 +350,8 @@ export class RecordSession {
 
   /** Resolves when the input is open, or can't be. */
   setOpen(open: boolean): Promise<void> {
-    // Record pressed while Tracks is still opening the input: the take waits for it.
-    if (open && this.open) return this.opened;
+    // Record pressed while Tracks is still opening the input: the take waits for it, or for the one that was picked since.
+    if (open && this.open) return this.opened.then(() => (this.opening ? this.settled() : undefined));
     const done = this.changeOpen(open);
     if (open) this.opened = done;
     return done;
@@ -374,8 +377,15 @@ export class RecordSession {
       this.level = { peak: 0, rms: 0 };
       this.smoother.reset();
       this.tunerHz = null;
-      await this.backend.close().catch(() => {});
+      await this.inOrder(() => this.backend.close()).catch(() => {});
     }
+  }
+
+  /** The session is idle again: close the input if Tracks was left meanwhile, which only hid it. */
+  private async closeIfLeft(): Promise<void> {
+    if (this.open) return;
+    this.open = true;
+    await this.setOpen(false);
   }
 
   /** Pick the track to record on, unless one of this song's is picked already: your own part, a pitched one if there is. */
@@ -489,10 +499,7 @@ export class RecordSession {
       if (this.status !== 'idle') return this.scheduleReconnect(delay);
       // On a fallback input, only reopen once the saved one is back.
       if (wasFallback && this.input && resolveDevice(this.savedDevice, this.devices).how === 'missing') return this.scheduleReconnect(3000);
-      const opening = this.openInput(true);
-      // A take that is started now waits for it.
-      this.reopening = opening.catch(() => {});
-      const ok = await opening;
+      const ok = await this.openInput();
       // Something else was asked of the input meanwhile. It has a timer of its own if it fails.
       if (ok === null) return void (this.reconnecting = !!this.reconnectTimer);
       if (ok && !this.fellBack) {
@@ -502,7 +509,6 @@ export class RecordSession {
     }, delay);
   }
 
-  private reopening: Promise<unknown> = Promise.resolve();
   /** What became of the take that the lost input ended: it stays readable when the input is said to be back. */
   private endedByInput: { said: string; shown: string } | null = null;
   private sayOfInput(text: string): void {
@@ -534,17 +540,60 @@ export class RecordSession {
   }
 
   /** Open the saved input (found by name if its id changed), else the default. True when it is open, null when it was overtaken. */
-  openInput(again = false): Promise<boolean | null> {
+  openInput(): Promise<boolean | null> {
+    // Not under a take: once it is saved.
+    if (this.status !== 'idle') {
+      this.opening = false;
+      this.scheduleReconnect(300);
+      return Promise.resolve(null);
+    }
     const turn = this.overtake();
     const wanted = () => turn === this.turn;
     const overtaken = new Promise<null>((done) => (this.giveWay = () => done(null)));
-    const opened = this.openSaved(wanted, again).finally(() => {
+    const opened = this.openSaved(wanted).finally(() => {
       if (wanted()) this.opening = false;
     });
-    return Promise.race([opened, overtaken]);
+    return (this.opens = Promise.race([opened, overtaken]));
   }
 
-  private async openSaved(wanted: () => boolean, again: boolean): Promise<boolean | null> {
+  /** The last opening. A take waits for it. */
+  private opens: Promise<unknown> = Promise.resolve();
+  /** Resolves when no input is being opened any more. */
+  private async settled(): Promise<void> {
+    let last;
+    do await (last = this.opens);
+    while (last !== this.opens);
+  }
+
+  /** The last opening or closing on the desktop. */
+  private last: Promise<unknown> = Promise.resolve();
+  /**
+   * On the desktop the inputs open and close one after the other: a slow one that opened last would be the one that records,
+   * whatever the app shows. A browser's can wait for its question for ever, so there the recorder drops the late one.
+   */
+  private inOrder<T>(job: () => Promise<T>): Promise<T> {
+    if (!this.backend.spools) return job();
+    const done = this.last.then(job);
+    this.last = done.catch(() => {});
+    return done;
+  }
+
+  /** Open an input when it is its turn. Not after three seconds of waiting for the one before it: then it says so and is tried again. */
+  private openInOrder(device: string | null, wanted: () => boolean): Promise<OpenedInput | null> {
+    return new Promise((resolve, reject) => {
+      let waits = true;
+      const timer = setTimeout(() => {
+        waits = false;
+        reject(LATE);
+      }, WAIT_MS);
+      this.inOrder(async () => {
+        clearTimeout(timer);
+        return waits && wanted() ? this.backend.open(device, this.app.settings.recording.channel) : null;
+      }).then(resolve, reject);
+    });
+  }
+
+  private async openSaved(wanted: () => boolean): Promise<boolean | null> {
     const r = this.app.settings.recording;
     this.inputError = null;
     let want = r.device;
@@ -560,10 +609,9 @@ export class RecordSession {
       }
     }
     if (!wanted()) return null;
-    if (again && this.status !== 'idle' && this.status !== 'starting') return false;
     try {
-      const input = await this.backend.open(want, r.channel);
-      if (!wanted()) return null;
+      const input = await this.openInOrder(want, wanted);
+      if (!wanted() || !input) return null;
       this.input = input;
       this.fellBack = missing || (!!r.device && this.input.id !== this.app.settings.recording.device);
       if (this.fellBack) {
@@ -579,6 +627,12 @@ export class RecordSession {
       if (!wanted()) return null;
       this.input = null;
       this.level = { peak: 0, rms: 0 };
+      if (e === LATE) {
+        this.inputFault = 'other';
+        this.inputError = this.waitsFor;
+        this.scheduleReconnect(1000);
+        return false;
+      }
       const { kind, message } = parseRecorderError(e);
       this.inputFault = kind === 'other' ? inputFaultOf(e) : kind;
       this.inputError =
@@ -1611,15 +1665,15 @@ export class RecordSession {
     if (app.playing && !(await stopped(p, () => app.playing))) {
       this.message = 'The song didn’t stop in time, so the take wasn’t started. Press Record again.';
       this.status = 'idle';
-      return;
+      return this.closeIfLeft();
     }
-    // The input is being opened again (it was lost): not while a take is recorded from it. The browser may be asking for the
-    // microphone, and that question can stay unanswered.
-    const answered = this.reopening.then(() => true);
-    if (!(await Promise.race([answered, new Promise<false>((r) => setTimeout(r, 3000, false))]))) {
-      this.message = this.waitsFor;
+    // The input is being opened again (it was lost, or another was picked): not while a take is recorded from it. The browser
+    // may be asking for the microphone, and that question can stay unanswered.
+    const settled = await Promise.race([this.settled().then(() => true), new Promise<false>((r) => setTimeout(r, WAIT_MS, false))]);
+    if (!settled || !this.input) {
+      this.message = settled ? this.blocker : this.waitsFor;
       this.status = 'idle';
-      return;
+      return this.closeIfLeft();
     }
     const restore = { speed: app.speed };
     if (app.speed !== 1) app.setSpeed(1);
@@ -2044,6 +2098,7 @@ export class RecordSession {
       this.app.notify(this.message);
     } finally {
       this.status = 'idle';
+      await this.closeIfLeft();
     }
   }
 
@@ -2173,11 +2228,7 @@ export class RecordSession {
     // All of it is put back before the next take can begin.
     this.status = 'idle';
     this.apply();
-    if (!this.open) {
-      // The panel was hidden during the recording: close the input now.
-      this.open = true;
-      await this.setOpen(false);
-    }
+    await this.closeIfLeft();
   }
 
   // ── Export (docs/16#export) ──────────────────────────────────────────

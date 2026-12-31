@@ -69,6 +69,7 @@ function setup(o: { spools?: boolean; countIn?: boolean } = {}) {
   const said: string[] = [];
   const ended: boolean[] = [];
   let faultFn: ((f: InputFault) => void) | null = null;
+  let levelFn: ((l: { peak: number; rms: number }) => void) | null = null;
   let capturing = false;
   /** How long the recorder has been capturing: all of it is handed over at the end. */
   let capturedMs = 0;
@@ -151,6 +152,7 @@ function setup(o: { spools?: boolean; countIn?: boolean } = {}) {
       player.tickPosition = tick;
     },
     seekBar: (i: number) => app.seekTick(i * BAR_TICKS),
+    updateSettings: (fn: (s: never) => void) => fn(app.settings as never),
   };
   const backend = {
     inputs: async () => [{ id: 'in', name: 'Zoom', isDefault: true, channels: 2, sampleRate: RATE }],
@@ -180,7 +182,7 @@ function setup(o: { spools?: boolean; countIn?: boolean } = {}) {
         samples: new Float32Array(frames).fill(0.2).buffer,
       } as never);
     },
-    onLevel: async () => () => {},
+    onLevel: async (fn: (l: { peak: number; rms: number }) => void) => ((levelFn = fn), () => (levelFn = null)),
     onError: async (fn: (f: InputFault) => void) => ((faultFn = fn), () => (faultFn = null)),
     read: async (song: string, file: string) => {
       const was = files.get(`${song}/${file}`) ?? null;
@@ -243,6 +245,7 @@ function setup(o: { spools?: boolean; countIn?: boolean } = {}) {
     },
     audio: (file: string, song = 'song') => decodeWav(files.get(`${song}/${file}`)!).channels[0]!,
     fault: (f: InputFault) => faultFn?.(f),
+    level: (peak: number) => levelFn?.({ peak, rms: peak / 3 }),
     fail: (e: Error | null) => (failWrite = e),
     whileBeginning: (fn: () => Promise<void>) => (onBegin = fn),
     capturing: () => capturing,
@@ -1126,4 +1129,238 @@ describe('the browser asks for the microphone, and is answered late', () => {
     // Left meanwhile, so it closes after the take.
     expect([t.rec.input, t.on]).toEqual([null, false]);
   });
+
+  /** Tracks is open, and its input is lost and asked for again. */
+  async function lost() {
+    const t = asking();
+    t.asks = false;
+    await t.rec.setOpen(true);
+    t.asks = true;
+    t.fault({ kind: 'invalidated', message: '', atMs: 0 });
+    await Bun.sleep(350);
+    expect(t.questions).toHaveLength(1);
+    return t;
+  }
+  const off = (t: { rec: Setup['rec']; on: boolean }) =>
+    expect([t.on, t.rec.input, t.rec.opening, t.rec.reconnecting]).toEqual([false, null, false, false]);
+  /** Tracks again: the input opens, its level shows, and it is said when it is lost. */
+  async function back(t: Awaited<ReturnType<typeof lost>>) {
+    t.asks = false;
+    await t.rec.setOpen(true);
+    expect([t.on, t.rec.input?.name, t.rec.inputError]).toEqual([true, 'Zoom', null]);
+    t.level(0.4);
+    expect(t.rec.level.peak).toBe(0.4);
+    t.fault({ kind: 'busy', message: '', atMs: 0 });
+    expect(t.rec.inputError).not.toBeNull();
+    await t.rec.setOpen(false);
+    off(t);
+  }
+
+  test('after Tracks was left: it stays off, and Tracks opens it again', async () => {
+    const t = asking();
+    const opened = t.rec.setOpen(true);
+    await Bun.sleep(5);
+    await t.rec.setOpen(false);
+    // Whoever waits for the input doesn't wait for the answer.
+    await opened;
+    off(t);
+    await t.answer();
+    off(t);
+    await back(t);
+    const u = await lost();
+    await u.rec.setOpen(false);
+    await u.answer();
+    off(u);
+    await back(u);
+  });
+
+  test('after Record gave up and Tracks was left', async () => {
+    const t = await lost();
+    const start = t.rec.start();
+    await t.rec.setOpen(false);
+    await start;
+    expect([t.rec.status as string, t.rec.message]).toEqual(['idle', t.rec.waitsFor]);
+    off(t);
+    await t.answer();
+    off(t);
+    await back(t);
+  }, 8000);
+
+  test('while Record waits, with Tracks left: the take is recorded, and the input closes after it', async () => {
+    const t = await lost();
+    const start = t.rec.start();
+    await t.rec.setOpen(false);
+    await t.answer();
+    await start;
+    expect([t.rec.status as string, t.on]).toEqual(['recording', true]);
+    t.countIn();
+    t.play(1500);
+    await t.rec.finish();
+    oneTake(t, 1500);
+    off(t);
+    await back(t);
+  });
+
+  test('after Tracks was left and opened again: the input that is open isn’t disturbed', async () => {
+    const t = await lost();
+    await t.rec.setOpen(false);
+    t.asks = false;
+    await t.rec.setOpen(true);
+    const opened = t.opened.length;
+    await t.answer();
+    expect([t.on, t.rec.input?.name, t.rec.inputError, t.rec.reconnecting]).toEqual([true, 'Zoom', null, false]);
+    await Bun.sleep(600);
+    expect(t.opened).toHaveLength(opened);
+    await t.rec.setOpen(false);
+  });
+
+  test('never, and another input is picked: Record works with that one', async () => {
+    const t = asking();
+    void t.rec.setOpen(true);
+    await Bun.sleep(5);
+    t.asks = false;
+    await t.rec.setDevice('b');
+    expect([t.rec.input?.name, t.rec.opening]).toEqual(['Zoom', false]);
+    await t.start();
+    expect(t.capturing()).toBe(true);
+  });
+
+  test('Tracks is left as the song that played doesn’t stop, or as a take is stored with Save again: the input closes', async () => {
+    const t = asking();
+    t.asks = false;
+    await t.rec.setOpen(true);
+    t.app.playTake();
+    t.app.dead = true;
+    const start = t.rec.start();
+    await t.rec.setOpen(false);
+    await start;
+    expect(t.rec.message).toStartWith('The song didn’t stop in time');
+    off(t);
+
+    const u = asking();
+    u.asks = false;
+    await u.start();
+    u.countIn();
+    u.play(1500);
+    u.fail(new Error('no'));
+    await u.rec.finish();
+    u.fail(null);
+    const saving = u.rec.saveUnsaved();
+    expect(u.rec.status as string).toBe('saving');
+    await u.rec.setOpen(false);
+    await saving;
+    oneTake(u, 1500);
+    off(u);
+    await back(u);
+  }, 8000);
+});
+
+describe('the desktop app: an input that is slow to open', () => {
+  /** The recorder as recorder.rs has it: an opening closes what is open, and what it opened takes the place of what is open then. */
+  function slow(ms: Record<string, number>) {
+    const t = setup({ spools: true });
+    const { close, begin } = t.backend;
+    const x = { ...t, running: null as string | null, from: null as string | null, ms };
+    t.backend.inputs = async () => Object.keys(ms).map((id) => ({ id, name: id, isDefault: id === 'Slow', channels: 2, sampleRate: RATE }));
+    t.backend.close = async () => {
+      x.running = null;
+      return close();
+    };
+    t.backend.open = (async (device: string | null) => {
+      const id = device ?? 'Slow';
+      await t.backend.close();
+      await Bun.sleep(ms[id]!);
+      await close();
+      x.running = id;
+      return { id, name: id, sampleRate: RATE, channels: 2 };
+    }) as never;
+    t.backend.begin = async (id) => {
+      if (!x.running) throw new Error('no input is open');
+      x.from = x.running;
+      return begin(id);
+    };
+    return x;
+  }
+
+  test('another one is picked meanwhile: that one is open, shown and recorded from, and nothing cuts the take', async () => {
+    const t = slow({ Slow: 150, Quick: 5 });
+    void t.rec.setOpen(true);
+    await Bun.sleep(10);
+    await t.rec.setDevice('Quick');
+    expect([t.running, t.rec.input?.name]).toEqual(['Quick', 'Quick']);
+    await t.rec.start();
+    expect([t.rec.status as string, t.from]).toEqual(['recording', 'Quick']);
+    t.countIn();
+    await Bun.sleep(200);
+    expect([t.running, t.capturing()]).toEqual(['Quick', true]);
+    t.play(2000);
+    await t.rec.finish();
+    expect(oneTake(t, 2000).device).toBe('Quick');
+    await t.rec.setOpen(false);
+    expect(t.running).toBeNull();
+  });
+
+  test('Record pressed right after another one is picked waits for it', async () => {
+    const t = slow({ Slow: 5, Quick: 100 });
+    await t.rec.setOpen(true);
+    expect(t.rec.input?.name).toBe('Slow');
+    void t.rec.setDevice('Quick');
+    await t.rec.start();
+    expect([t.rec.status as string, t.from, t.rec.input?.name]).toEqual(['recording', 'Quick', 'Quick']);
+    // Picked while a take is recorded: after it.
+    await t.rec.setDevice('Slow');
+    expect([t.running, t.capturing()]).toEqual(['Quick', true]);
+    t.countIn();
+    t.play(1000);
+    await t.rec.finish();
+    oneTake(t, 1000);
+    await Bun.sleep(400);
+    expect([t.running, t.rec.input?.name, t.rec.reconnecting]).toEqual(['Slow', 'Slow', false]);
+    await t.rec.setOpen(false);
+  });
+
+  test('Tracks is left, and opened again, while it opens', async () => {
+    const t = slow({ Slow: 60 });
+    void t.rec.setOpen(true);
+    await Bun.sleep(10);
+    await t.rec.setOpen(false);
+    expect([t.running, t.rec.input]).toEqual([null, null]);
+    await Bun.sleep(80);
+    expect(t.running).toBeNull();
+    void t.rec.setOpen(true);
+    await Bun.sleep(10);
+    void t.rec.setOpen(false);
+    await t.rec.setOpen(true);
+    expect([t.running, t.rec.input?.name, t.rec.opening]).toEqual(['Slow', 'Slow', false]);
+    await Bun.sleep(80);
+    expect(t.running).toBe('Slow');
+    await t.rec.setOpen(false);
+  });
+
+  test('one that takes very long: the next one, and Record, give up after three seconds and say so, and it opens when it can', async () => {
+    const t = slow({ Slow: 3900, Quick: 5, Third: 5 });
+    void t.rec.setOpen(true);
+    await Bun.sleep(10);
+    const picked = t.rec.setDevice('Quick');
+    await t.rec.start();
+    expect([t.rec.status as string, t.rec.message]).toEqual(['idle', t.rec.waitsFor]);
+    await picked;
+    expect([t.rec.input, t.rec.inputError, t.rec.reconnecting, t.rec.opening]).toEqual([null, t.rec.waitsFor, true, false]);
+    // The slow one is open for a moment, and isn't what is recorded from.
+    await Bun.sleep(1500);
+    expect([t.running, t.rec.input?.name, t.rec.inputError]).toEqual(['Quick', 'Quick', null]);
+    await t.rec.start();
+    expect(t.from).toBe('Quick');
+    t.countIn();
+    t.play(500);
+    await t.rec.finish();
+    // The open one is being replaced when Record is pressed.
+    t.ms.Third = 3900;
+    void t.rec.setDevice('Third');
+    await Bun.sleep(5);
+    await t.rec.start();
+    expect([t.rec.status as string, t.rec.message]).toEqual(['idle', t.rec.waitsFor]);
+    await t.rec.setOpen(false);
+    expect([t.running, t.rec.input]).toEqual([null, null]);
+  }, 15_000);
 });
