@@ -910,7 +910,9 @@ export class RecordSession {
   /** A song's takes as saved: the open song's, read again when that failed before. Throws when they can't be read. */
   private async currentTakes(songId: string): Promise<TakesFile> {
     if (songId === this.songId) {
-      await this.indexRead.catch(() => {});
+      // Again when the song was loaded once more meanwhile: `takes` is what that reading gives.
+      do await this.indexRead.catch(() => {});
+      while (songId === this.songId && this.reading);
       if (songId === this.songId && !this.unread) return this.takes;
     }
     const file = await this.readTakes(songId);
@@ -942,7 +944,7 @@ export class RecordSession {
    * done meanwhile is lost: the open song's change at once, another's when its file has been read.
    */
   private async changeTakes(songId: string, change: (now: TakesFile) => TakesFile): Promise<void> {
-    if (songId === this.songId && this.reading) await this.indexRead.catch(() => {});
+    while (songId === this.songId && this.reading) await this.indexRead.catch(() => {});
     if (songId === this.songId && !this.unread) {
       const file = (this.takes = change(this.takes));
       this.pushChanges(songId, file);

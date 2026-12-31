@@ -702,6 +702,40 @@ describe('two things at once', () => {
     expect(t.rec.takesOf(0)[0]!.name).toBe('A');
   });
 
+  test('the song is loaded again twice while a take is renamed: the new name stays, and so do the others', async () => {
+    const t = setup();
+    const take = (id: string) => ({ id, name: id, file: `${id}.wav`, createdAt: '', startMs: 0, offsetMs: 0, durationMs: 1000 });
+    const list = ['A', 'B'].reduce((f, id) => addTake(f, '#0', take(id)), emptyTakes());
+    t.files.set('song/takes.json', new TextEncoder().encode(serializeTakes(list)));
+    await t.rec.songLoaded();
+    t.whileReading((file) => Bun.sleep(file === 'takes.json' ? 20 : 0));
+    // The song was changed outside the app, and again.
+    const reads = [t.rec.songLoaded()];
+    const renamed = t.rec.rename(0, 'A', 'Solo');
+    await Bun.sleep(5);
+    reads.push(t.rec.songLoaded());
+    await Promise.all([...reads, renamed]);
+    expect(t.takes().map((x) => x.name)).toEqual(['Solo', 'B']);
+    expect(t.rec.takesOf(0).map((x) => x.name)).toEqual(['Solo', 'B']);
+    // What is stored next still has it.
+    await t.rec.rename(0, 'B', 'Verse');
+    expect(t.takes().map((x) => x.name)).toEqual(['Solo', 'Verse']);
+  });
+
+  test('the first reading of the takes is overtaken by a second one: a new take doesn’t take the place of the list', async () => {
+    const t = setup();
+    const old = { id: 'A', name: 'Take 1', file: 'A.wav', createdAt: '', startMs: 0, offsetMs: 0, durationMs: 1000 };
+    t.files.set('song/takes.json', new TextEncoder().encode(serializeTakes(addTake(emptyTakes(), '#0', old))));
+    t.whileReading((file) => Bun.sleep(file === 'takes.json' ? 20 : 0));
+    const reads = [t.rec.songLoaded()];
+    const added = t.rec.addTakeFrom(0, new Float32Array(480), 0, 'Clip');
+    await Bun.sleep(5);
+    reads.push(t.rec.songLoaded());
+    await Promise.all([...reads, added]);
+    expect(t.takes().map((x) => x.name)).toEqual(['Take 1', 'Clip']);
+    expect(t.rec.takesOf(0).map((x) => x.name)).toEqual(['Take 1', 'Clip']);
+  });
+
   test('speed is back before the next take can begin, also while the input closes', async () => {
     const t = setup();
     await t.start();
