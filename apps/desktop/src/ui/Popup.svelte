@@ -5,9 +5,11 @@
 <script lang="ts">
   import { tick, type Snippet } from 'svelte';
   import type { HTMLAttributes } from 'svelte/elements';
+  import { focusAfterDialog } from '../platform/focus.ts';
   import { atBottomEdge } from '../platform/screen.ts';
   import { dismiss } from './dismiss.ts';
   import Sheet from './Sheet.svelte';
+  import { alone } from './sheet.ts';
 
   let {
     title,
@@ -48,11 +50,15 @@
         : `left: ${left}px; bottom: ${window.innerHeight - b.top + GAP}px; max-height: ${b.top - 2 * GAP}px`;
   }
 
+  let free: (() => void) | undefined;
   function close(back: boolean) {
     // Whoever closes it takes the opener away too.
     const button = opener;
     onclose();
+    free?.();
     if (back) button?.focus();
+    // Its button went with the player it was in.
+    focusAfterDialog();
   }
 
   function open(el: HTMLElement) {
@@ -60,6 +66,8 @@
     // Opened with a key: the keys go on inside it. After a click the player's keys still work.
     if (opener?.matches(':focus-visible'))
       void tick().then(() => el.querySelector<HTMLElement>(':is(input, button, select):not(:disabled, [data-grab])')?.focus());
+    else if (sheet) el.focus({ preventScroll: true });
+    if (sheet) free = alone(el);
     // Esc closes it also while the focus is still on its button.
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.defaultPrevented || el.contains(e.target as Node) || document.querySelector('dialog[open], [role="menu"]')) return;
@@ -72,6 +80,7 @@
     const stop = dismiss(el, () => opener, (back) => (back || !sheet) && close(back));
     return () => {
       window.removeEventListener('keydown', onKey, true);
+      free?.();
       stop();
     };
   }

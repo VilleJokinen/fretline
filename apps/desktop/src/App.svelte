@@ -54,8 +54,9 @@
   let dragging = $state(false);
   // Narrow (tablets, small windows): panels open over the score instead of beside it.
   // Phone: a player of its own (components/phone).
-  let width = $state(window.innerWidth);
-  let height = $state(window.innerHeight);
+  /** The window's width and height. Both at once: a phone that is turned would be a tablet for a moment, and get a new player. */
+  const measure = () => [innerWidth, innerHeight] as const;
+  let size = $state.raw(measure());
   /** The loop-and-speed hint stays up, saying "That's it", after the user has done what it showed (until Got it or another song). */
   let hintLinger = $state(false);
   /** Focus is there with its band and its row, not only on its way. */
@@ -64,8 +65,8 @@
   /** The Tracks view is there, not only on its way. */
   let tracksShown = $state(false);
   const inTracks = $derived(app.mode === 'tracks' && !!app.backing && !app.practiceMode);
-  const narrow = $derived(width < NARROW_WIDTH);
-  const phone = $derived(isPhone(width, height));
+  const narrow = $derived(size[0] < NARROW_WIDTH);
+  const phone = $derived(isPhone(...size));
   /** On a page the song stays loaded behind it, unseen. */
   const behind = $derived(app.place !== 'song');
   /** On a phone an invite link shows who invited you before anything else: until its window has been there, nothing is seen. */
@@ -89,7 +90,7 @@
       });
   });
   const tip = $derived(
-    app.mode === 'play' && !!app.score && !app.loadError && !app.practiceMode && !(phone && height <= 500) && (app.settings.display.practiceHint || hintLinger),
+    app.mode === 'play' && !!app.score && !app.loadError && !app.practiceMode && !(phone && size[1] <= 500) && (app.settings.display.practiceHint || hintLinger),
   );
   $effect(() => {
     void app.opens;
@@ -120,10 +121,10 @@
     void app.editTrack;
     if (app.editing && untrack(() => document.activeElement?.closest('.topbar .modes'))) void tick().then(focusScore);
   });
-  // Leaving Focus or Tracks takes the button that did it away: on to the score.
+  // Leaving Focus or Tracks takes the button that did it away, and so does another size with the player: on to the score.
   let shownMode = '';
   $effect(() => {
-    const now = `${app.mode} ${app.practiceMode}`;
+    const now = `${app.mode} ${app.practiceMode} ${phone}`;
     if (shownMode && now !== shownMode) focusAfterDialog();
     shownMode = now;
   });
@@ -161,8 +162,7 @@
 />
 
 <svelte:window
-  bind:innerWidth={width}
-  bind:innerHeight={height}
+  onresize={() => (size = measure())}
   onkeydown={(e) => app.handleKey(e)}
   onfocus={() => void app.account.backFromCheckout()}
   oncontextmenu={onContextMenu}
@@ -180,7 +180,7 @@
 {#if app.page !== 'home'}
   <!-- For a phone's Back (platform/backCloses.ts): from All songs, also from a song opened there, and from the bands it goes
        to Home, and from a band and from Settings to the page before. -->
-  <button hidden data-layer="click" aria-label="Back" onclick={() => app.go(app.pageBefore)}></button>
+  <button hidden data-layer="page" aria-label="Back" onclick={() => app.go(app.pageBefore)}></button>
 {/if}
 {#if behind}{#if phone}<Lazy when load={onDemand.phonePages} props={{ app }} />{:else}<Pages {app} />{/if}{/if}
 <div
@@ -253,10 +253,10 @@
         <ScoreView {app} />
         {#if app.editing && app.editEmpty && app.settings.display.editorHint}<Lazy when load={onDemand.editHint} props={{ app }} />{/if}
         <Lazy when={app.view === 'highway' && !app.editing} soon undo={() => app.setView('page')} load={onDemand.highway} props={{ app }} />
-        {#if viewShown}<ViewControl {app} short={side && narrow && width < 730} />{/if}
+        {#if viewShown}<ViewControl {app} short={side && narrow && size[0] < 730} />{/if}
       </div>
       <!-- A phone in landscape has no height to spare for it. -->
-      <Lazy when={app.settings.display.fretboard && !(phone && height <= 500)} soon load={onDemand.fretboard} props={{ app }} />
+      <Lazy when={app.settings.display.fretboard && !(phone && size[1] <= 500)} soon load={onDemand.fretboard} props={{ app }} />
       {#if inTracks && app.backing}
         <Lazy when bind:shown={tracksShown} undo={() => app.setMode('play')} load={onDemand.tracksView} props={{ app, backing: app.backing }} />
       {/if}

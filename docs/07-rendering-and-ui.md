@@ -53,7 +53,7 @@ A phone has pages of its own (`components/phone/`, loaded only there), put toget
 
 ### An invite link
 
-Opened from a link, the window *Join* says who invited you to what ("Mika invited you to Harbour Lights"), asks for your name, and has *Join*. On a phone it is the whole screen, and nothing of the app is seen before it. Whoever isn't signed in does that after *Join*, in the same window, and is in as soon as the code is right. The names come from the link; without them it says "their band" or "a band".
+Opened from a link, the window *Join* says who invited you to what ("Mika invited you to Harbour Lights"), asks for your name, and has *Join*. On a phone it is the whole screen, and nothing of the app is seen before it. Whoever isn't signed in does that after *Join*, in the same window, and is in as soon as the code is right. The names come from the link; without them it says "their band" or "a band". On a slow network the shape of that screen is there first, and after 10 seconds it says what takes the time (`public/theme-boot.js`).
 
 ### A song's row
 
@@ -187,7 +187,7 @@ The browser build is opened on tablets and phones. Nothing may be clipped or off
 | Below 900 px (a touch screen: below 1024 px) | The dock has two rows: play, loop and speed, then the tiles. |
 | Phone (below 600 px wide, or at most 500 px high and below 1024 px wide) | A player of its own (`components/phone/`, loaded only there): the score, the section map as a row to swipe, loop and speed, then the time, play and back to the start. The part you play is under the song's name. Everything else is in the sheet behind ⋮: Count-in, Click, Mute me, Trainer, Mix, Progress, Focus and Record as tiles, then the part you play, *Tab view* (Page, Strip or Highway, the zoom, the fretboard), the band's notes, takes, Share, Search and Settings. Menus, pop-ups and side panels are sheets at the bottom edge too ([38](38-design.md#parts-to-build-with)). Editing is not available, and ⋮ says why. Lying down the map and the controls share one row of 56 px. The pages are [a phone's own](#on-a-phone) too. |
 
-With text twice as large nothing on a phone is cut off: the blocks of the map grow, the loop and the speed go under each other, and names take a second line. Windows and pages keep clear of a notch and the home bar.
+With text twice as large everything on a phone can be read: the blocks of the map grow, the loop and the speed go under each other, names take a second line, and the navigation is two and two. Only a long name in the list of songs ends in dots. Windows and pages keep clear of a notch and the home bar.
 
 On touch screens (`pointer: coarse`) controls are at least 44 px; the blocks of the section map are 48 px high but only as wide as their share of the song, except on a phone, where none is narrower than 65 px and the map scrolls.
 

@@ -15,3 +15,13 @@ export async function swipe(page: Page, from: [number, number], to: [number, num
   await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   await client.detach();
 }
+
+/** A finger that rests at a point for `held` ms and is lifted there. `during` runs before it is. */
+export async function longPress(page: Page, x: number, y: number, held = 700, during?: () => Promise<unknown>): Promise<void> {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+  await page.waitForTimeout(held);
+  await during?.();
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await cdp.detach();
+}

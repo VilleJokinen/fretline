@@ -63,7 +63,7 @@
 
 <header class="topbar">
   <Tooltip text="Songs" keys={keyLabel(app, 'toggleLibrary')}>
-    <Button kind="plain" class="songs" aria-label="Songs" data-layer={app.place === 'song' ? 'click' : undefined} onclick={() => app.go()}
+    <Button kind="plain" class="songs" aria-label="Songs" data-layer={app.place === 'song' ? 'page' : undefined} onclick={() => app.go()}
       ><CaretLeft size={18} /><span class="word">Songs</span></Button
     >
   </Tooltip>

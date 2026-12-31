@@ -4,6 +4,9 @@
 // history entry for each, on the same address, so a link's #hash stays. Closing a layer any other
 // way takes its entry back out. A browser that closes a dialog on Back by itself (Chrome on Android)
 // does the same: the dialog is gone, so its entry goes too.
+//
+// The way from a page or a song to the one before it (`data-layer="page"`) is a layer as well. It is always under the
+// others, also when it comes on the screen after them: a slow network, or a phone that was turned.
 
 const LAYER = 'dialog[open], [data-layer]';
 
@@ -12,7 +15,7 @@ function close(el: HTMLElement) {
   if (el instanceof HTMLDialogElement) {
     if (el.requestClose) el.requestClose();
     else if (el.dispatchEvent(new Event('cancel', { cancelable: true }))) el.close();
-  } else if (el.dataset.layer === 'click') el.click();
+  } else if (/click|page/.test(el.dataset.layer!)) el.click();
   else el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
 }
 
@@ -27,10 +30,16 @@ export function backCloses(): () => void {
   let going = false;
   let queued = false;
 
+  function look() {
+    const now = [...document.querySelectorAll<HTMLElement>(LAYER)];
+    const way = (e: HTMLElement) => e.dataset.layer === 'page';
+    // Those that were there keep their order.
+    const all = new Set([...now.filter(way), ...layers, ...now]);
+    layers = [...all].filter((e) => now.includes(e));
+  }
   function sync() {
     queued = false;
-    const now = [...document.querySelectorAll<HTMLElement>(LAYER)];
-    layers = [...layers.filter((e) => now.includes(e)), ...now.filter((e) => !layers.includes(e))];
+    look();
     if (going) return;
     if (layers.length > pushed) {
       // Mark the page's own entry, to tell going back to it from following a link to a #hash.
@@ -53,7 +62,8 @@ export function backCloses(): () => void {
     const at = entryLayer();
     if (going) {
       going = false;
-      return queue();
+      // Further than we went: Back was pressed meanwhile.
+      if (at === undefined || at >= pushed) return queue();
     }
     if (at === undefined) return; // a link to a #hash, not Back
     if (at >= pushed) {
@@ -62,6 +72,8 @@ export function backCloses(): () => void {
       return;
     }
     pushed = at;
+    // What came or went just now counts already.
+    look();
     const top = layers.at(-1);
     if (top) close(top);
     // A layer that stays open (a submenu going up one level) gets its entry again.

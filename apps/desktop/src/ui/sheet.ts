@@ -1,3 +1,22 @@
+/** Never shut off: a message, what is only read out, and windows, which are closed or lie over the sheet. */
+const HEARD = 'dialog, [data-scrim], .toasts, [role="status"], [aria-live]';
+
+/** What is behind a sheet can't be reached until it goes. Returns what ends that. */
+export function alone(sheet: HTMLElement): () => void {
+  const shut: HTMLElement[] = [];
+  function off(el: Element) {
+    if (!(el instanceof HTMLElement) || el.inert || el.matches(HEARD)) return;
+    if (el.querySelector(HEARD)) return [...el.children].forEach(off);
+    el.inert = true;
+    shut.push(el);
+  }
+  for (let el: Element = sheet; el.parentElement && el !== document.body; el = el.parentElement)
+    for (const beside of el.parentElement.children) if (beside !== el) off(beside);
+  return () => {
+    for (const el of shut.splice(0)) el.inert = false;
+  };
+}
+
 /** Another gesture's: a slider is dragged sideways and a list of choices is the system's. */
 const NOT_OURS = 'input, select, textarea';
 /** Further down than this, or this quickly (px a ms), and it goes. */
