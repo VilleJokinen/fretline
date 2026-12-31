@@ -90,6 +90,7 @@ test('Harmonize: Esc goes back from the question about the key, then closes; the
   await own(page);
   await app(page, "a.updateSettings((s) => (s.display.tabEditor = s.display.harmonize = true)); a.setMode('edit', 0);");
   await expect.poll(() => app(page, 'return a.editing;'), { timeout: 15_000 }).toBe(true);
+  const before = await app(page, 'return a.editSong.tracks.length;');
   await app(page, 'a.openHarmonize();');
   const dialog = window_(page, 'Harmonize');
   const question = window_(page, 'Save the key and chords in the song?');
@@ -102,7 +103,7 @@ test('Harmonize: Esc goes back from the question about the key, then closes; the
   await dialog.getByRole('button', { name: 'Harmonize', exact: true }).click();
   await question.getByRole('button', { name: 'This harmony only' }).click();
   await expect(page.locator('dialog[open]')).toHaveCount(0);
-  await expect.poll(() => app(page, 'return a.editSong.tracks.length;')).toBe(2);
+  await expect.poll(() => app(page, 'return a.editSong.tracks.length;')).toBe(before + 1);
   expect(await app(page, 'return a.editSong.key ?? null;')).toBe(null);
 });
 
