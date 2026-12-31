@@ -604,6 +604,31 @@ describe('the song stands still while a take is recorded', () => {
     expect(t.rec.message).toStartWith('The song stood still, so the recording stopped there. Take 1 saved');
   });
 
+  test('stopped in the second count-in: what was heard since the song should have begun is a take', async () => {
+    for (const spools of [true, false]) {
+      const t = setup({ spools });
+      t.rec.watchMs = 60;
+      t.app.dead = true;
+      const { playTake } = t.app;
+      // Asked once more, the player does play.
+      t.app.playTake = () => {
+        if (t.app.plays) t.app.dead = false;
+        playTake();
+      };
+      await t.start();
+      const began = performance.now();
+      while (t.app.plays < 2) await Bun.sleep(5);
+      expect([t.app.playing, t.player.countingIn]).toEqual([true, true]);
+      t.hear(performance.now() - began);
+      await t.rec.finish();
+      expect(t.rec.message).toMatch(/^Take 1 saved .* check where the take begins\.$/);
+      expect([t.rec.unsaved, t.ended]).toEqual([null, [true]]);
+      // From the end of the first count-in, 60 ms.
+      const take = oneTake(t, performance.now() - began - 60);
+      expect(take.startMs).toBeLessThan(20);
+    }
+  });
+
   test('a punch-in that never began keeps all of it, beside the take that plays', async () => {
     const t = setup();
     await t.start();

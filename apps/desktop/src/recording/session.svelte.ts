@@ -1648,7 +1648,8 @@ export class RecordSession {
         // loaded right then, e.g. a bandmate's change), which is not playback stopping.
         p.onState.on(({ playing }) => {
           if (playing) {
-            if (!started) run.playedAt = performance.now();
+            // Not when it was asked once more (watch): what was heard counts from where the song should have begun first.
+            if (!started && !run.stuck) run.playedAt = performance.now();
             started = true;
           } else if (started && this.status === 'recording') void this.finish();
         }),
