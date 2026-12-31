@@ -560,14 +560,18 @@ export class RecordSession {
 
   /** The last opening or closing on the desktop. */
   private last: Promise<unknown> = Promise.resolve();
+  /** How long one may take before the next goes on without it: a driver can hang. The recorder itself gives up after 10 s. */
+  stuckMs = 15_000;
   /**
-   * On the desktop the inputs open and close one after the other: a slow one that opened last would be the one that records,
-   * whatever the app shows. A browser's can wait for its question for ever, so there the recorder drops the late one.
+   * On the desktop the inputs open and close one after the other, so that a device is let go before it is opened again. One
+   * that is stuck is not waited for: if it is done after all, the recorder drops it. A browser's can wait for its question
+   * for ever, so there none is waited for, and its recorder drops the late one too.
    */
   private inOrder<T>(job: () => Promise<T>): Promise<T> {
     if (!this.backend.spools) return job();
-    const done = this.last.then(job);
-    this.last = done.catch(() => {});
+    const before = this.last;
+    const done = before.then(job);
+    this.last = before.then(() => Promise.race([done.catch(() => {}), new Promise((r) => setTimeout(r, this.stuckMs))]));
     return done;
   }
 

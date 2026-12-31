@@ -1384,20 +1384,24 @@ describe('the browser asks for the microphone, and is answered late', () => {
 });
 
 describe('the desktop app: an input that is slow to open', () => {
-  /** The recorder as recorder.rs has it: an opening closes what is open, and what it opened takes the place of what is open then. */
+  /** The recorder as recorder.rs has it: an opening closes what is open, and one that was overtaken by a later one leaves that alone. */
   function slow(ms: Record<string, number>) {
     const t = setup({ spools: true });
     const { close, begin } = t.backend;
     const x = { ...t, running: null as string | null, from: null as string | null, ms };
     t.backend.inputs = async () => Object.keys(ms).map((id) => ({ id, name: id, isDefault: id === 'Slow', channels: 2, sampleRate: RATE }));
+    let turn = 0;
     t.backend.close = async () => {
+      turn++;
       x.running = null;
       return close();
     };
     t.backend.open = (async (device: string | null) => {
       const id = device ?? 'Slow';
       await t.backend.close();
+      const mine = turn;
       await Bun.sleep(ms[id]!);
+      if (mine !== turn) throw new Error('other: the input was closed meanwhile');
       await close();
       x.running = id;
       t.opened.push(performance.now());
@@ -1493,6 +1497,27 @@ describe('the desktop app: an input that is slow to open', () => {
     expect([t.running, t.rec.input?.name, t.rec.opening]).toEqual(['Slow', 'Slow', false]);
     await Bun.sleep(80);
     expect(t.running).toBe('Slow');
+    await t.rec.setOpen(false);
+  });
+
+  test('one that never comes back, or only after minutes: the next one opens all the same, and nothing cuts its take', async () => {
+    const t = slow({ Slow: 700, Quick: 5 });
+    t.rec.stuckMs = 200;
+    const first = t.rec.setOpen(true);
+    await Bun.sleep(10);
+    await Promise.race([t.rec.setDevice('Quick'), Bun.sleep(600)]);
+    expect([t.running, t.rec.input?.name, t.rec.inputError]).toEqual(['Quick', 'Quick', null]);
+    await first;
+    await t.rec.start();
+    t.countIn();
+    await Bun.sleep(700);
+    expect([t.running, t.capturing(), t.rec.input?.name]).toEqual(['Quick', true, 'Quick']);
+    t.play(1000);
+    await t.rec.finish();
+    expect(oneTake(t, 1000).device).toBe('Quick');
+    // Nothing else was asked for: it is the one that is wanted, however long it takes.
+    await t.rec.setDevice('Slow');
+    expect([t.running, t.rec.input?.name]).toEqual(['Slow', 'Slow']);
     await t.rec.setOpen(false);
   });
 

@@ -161,6 +161,7 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 - Moving a take just as its song loads again is no longer lost, and Line up with the tab and its Undo leave alone what you change at that moment.
 - Desktop app: a recovered take is no longer cut short, or left with only the part you punched in, when the disk was too full for its recovery copy but the take’s own audio was saved. The longer one is kept.
 - Pressing Record right after a take during which you picked another input records from the picked one, not once more from the old one.
+- Desktop app: an audio driver that hangs no longer keeps every other input from opening until you restart the app. After 15 seconds the next one opens, and the one that hung can’t cut off a take when it is done after all.
 - Record no longer hangs on “Starting” when a lost input comes back and the browser asks for the microphone again. Without an answer it stops after 3 seconds and says what it waits for.
 - One of your own songs that is loaded twice in quick succession keeps its list of takes, also when a take is added, renamed or recovered just then. The change could undo itself, or take the place of the whole list.
 - Browser version: when a take can’t be stored and another take is renamed or chosen at that moment, the list no longer names the new take without its audio. It waits under Save again, as always.
