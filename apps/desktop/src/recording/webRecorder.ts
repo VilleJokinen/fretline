@@ -95,6 +95,8 @@ export class WebRecorder implements RecorderBackend {
   private peak = 0;
   private sumSq = 0;
   private count = 0;
+  /** Goes up with every close, which an opening begins with too. */
+  private turn = 0;
   private dirs = new Map<string, DirHandle>();
   private picked: DirHandle | null = null;
 
@@ -111,7 +113,9 @@ export class WebRecorder implements RecorderBackend {
   }
 
   async open(device: string | null, channel: InputChannel): Promise<OpenedInput> {
-    await this.close();
+    const closed = this.close();
+    const turn = this.turn;
+    await closed;
     // Everything that colours the signal is off (this is a guitar, not a voice call); a missing saved
     // device falls back to the default input.
     const { stream, fellBack } = await openStream((c) => navigator.mediaDevices.getUserMedia(c), device);
@@ -129,6 +133,8 @@ export class WebRecorder implements RecorderBackend {
       });
       ctx.createMediaStreamSource(stream).connect(node);
       await ctx.resume();
+      // The browser's question can be answered after the input was closed, or opened again.
+      if (turn !== this.turn) throw new Error('the input was closed meanwhile');
       node.port.onmessage = (e: MessageEvent<Float32Array>) => this.onBlock(e.data);
       stream
         .getAudioTracks()[0]
@@ -161,6 +167,7 @@ export class WebRecorder implements RecorderBackend {
   }
 
   async close(): Promise<void> {
+    this.turn++;
     clearInterval(this.levelTimer);
     this.recording = null;
     this.node?.port.close();

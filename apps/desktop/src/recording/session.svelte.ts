@@ -375,6 +375,7 @@ export class RecordSession {
     } else {
       this.stopReconnect();
       this.cancelTest();
+      this.openTurn++;
       for (const u of this.unlisten.splice(0)) u();
       this.input = null;
       this.level = { peak: 0, rms: 0 };
@@ -382,6 +383,13 @@ export class RecordSession {
       this.tunerHz = null;
       await this.backend.close().catch(() => {});
     }
+  }
+
+  /** The session is idle again: close the input if Tracks was left meanwhile, which only hid it. */
+  private async closeIfLeft(): Promise<void> {
+    if (this.open) return;
+    this.open = true;
+    await this.setOpen(false);
   }
 
   /** Pick the track to record on, unless one of this song's is picked already: your own part, a pitched one if there is. */
@@ -498,6 +506,8 @@ export class RecordSession {
       // A take that is started now waits for it.
       this.reopening = opening.catch(() => {});
       const ok = await opening;
+      // Another opening took its place, and has its own timer if that fails.
+      if (ok === null) return void (this.reconnecting = !!this.reconnectTimer);
       if (ok && !this.fellBack) {
         this.reconnecting = false;
         if (hadError || wasFallback) this.sayOfInput(`Reconnected to ${this.input?.name ?? 'the input'}.`);
@@ -527,8 +537,12 @@ export class RecordSession {
     }
   }
 
-  /** Open the saved input (found by name if its id changed), else the default. True when an input is open. */
-  async openInput(again = false): Promise<boolean> {
+  /** Counts the openings and closings of the input: one that is answered after the next has nothing more to say. */
+  private openTurn = 0;
+
+  /** Open the saved input (found by name if its id changed), else the default. True when it is open, null when it was overtaken. */
+  async openInput(again = false): Promise<boolean | null> {
+    const turn = ++this.openTurn;
     const r = this.app.settings.recording;
     this.inputError = null;
     let want = r.device;
@@ -543,9 +557,16 @@ export class RecordSession {
         missing = found.how === 'missing';
       }
     }
+    if (turn !== this.openTurn) return null;
     if (again && this.status !== 'idle' && this.status !== 'starting') return false;
     try {
-      this.input = await this.backend.open(want, r.channel);
+      const input = await this.backend.open(want, r.channel);
+      if (turn !== this.openTurn) {
+        // Tracks was left before the answer. Not while a take is recorded from the input that was opened since.
+        if (!this.open && this.status === 'idle') await this.backend.close();
+        return null;
+      }
+      this.input = input;
       this.fellBack = missing || (!!r.device && this.input.id !== this.app.settings.recording.device);
       if (this.fellBack) {
         this.sayOfInput(
@@ -557,6 +578,7 @@ export class RecordSession {
       void this.refreshDevices();
       return true;
     } catch (e) {
+      if (turn !== this.openTurn) return null;
       this.input = null;
       this.level = { peak: 0, rms: 0 };
       const { kind, message } = parseRecorderError(e);
@@ -1595,7 +1617,7 @@ export class RecordSession {
     if (app.playing && !(await stopped(p, () => app.playing))) {
       this.message = 'The song didn’t stop in time, so the take wasn’t started. Press Record again.';
       this.status = 'idle';
-      return;
+      return this.closeIfLeft();
     }
     // The input is being opened again (it was lost): not while a take is recorded from it. The browser may be asking for the
     // microphone, and that question can stay unanswered.
@@ -1603,7 +1625,7 @@ export class RecordSession {
     if (!(await Promise.race([answered, new Promise<false>((r) => setTimeout(r, 3000, false))]))) {
       this.message = this.waitsFor;
       this.status = 'idle';
-      return;
+      return this.closeIfLeft();
     }
     const restore = { speed: app.speed };
     if (app.speed !== 1) app.setSpeed(1);
@@ -2028,6 +2050,7 @@ export class RecordSession {
       this.app.notify(this.message);
     } finally {
       this.status = 'idle';
+      await this.closeIfLeft();
     }
   }
 
@@ -2143,11 +2166,7 @@ export class RecordSession {
     // All of it is put back before the next take can begin.
     this.status = 'idle';
     this.apply();
-    if (!this.open) {
-      // The panel was hidden during the recording: close the input now.
-      this.open = true;
-      await this.setOpen(false);
-    }
+    await this.closeIfLeft();
   }
 
   // ── Export (docs/16#export) ──────────────────────────────────────────
