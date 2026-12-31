@@ -604,6 +604,31 @@ describe('the song stands still while a take is recorded', () => {
     expect(t.rec.message).toStartWith('The song stood still, so the recording stopped there. Take 1 saved');
   });
 
+  test('stopped in the second count-in: what was heard since the song should have begun is a take', async () => {
+    for (const spools of [true, false]) {
+      const t = setup({ spools });
+      t.rec.watchMs = 60;
+      t.app.dead = true;
+      const { playTake } = t.app;
+      // Asked once more, the player does play.
+      t.app.playTake = () => {
+        if (t.app.plays) t.app.dead = false;
+        playTake();
+      };
+      await t.start();
+      const began = performance.now();
+      while (t.app.plays < 2) await Bun.sleep(5);
+      expect([t.app.playing, t.player.countingIn]).toEqual([true, true]);
+      t.hear(performance.now() - began);
+      await t.rec.finish();
+      expect(t.rec.message).toMatch(/^Take 1 saved .* check where the take begins\.$/);
+      expect([t.rec.unsaved, t.ended]).toEqual([null, [true]]);
+      // From the end of the first count-in, 60 ms.
+      const take = oneTake(t, performance.now() - began - 60);
+      expect(take.startMs).toBeLessThan(20);
+    }
+  });
+
   test('a punch-in that never began keeps all of it, beside the take that plays', async () => {
     const t = setup();
     await t.start();
@@ -672,6 +697,68 @@ describe('two things at once', () => {
     expect(t.rec.takesOf(0).map((x) => x.name)).toEqual(['Solo', 'Take 1']);
   });
 
+  describe('the list can’t be stored, and another change to it waits behind the new take', () => {
+    /** Take 1 is there; the second one's list fails, while `behind` is done. `fails`: which writes of the list fail. */
+    async function twoTakes(behind: (t: Setup, first: string) => Promise<void>, fails = [1]) {
+      const t = setup();
+      await t.start();
+      t.countIn();
+      t.play(1500);
+      await t.rec.finish();
+      const first = t.takes()[0]!.id;
+      await t.rec.start();
+      t.countIn();
+      t.play(1500);
+      let lists = 0;
+      let other: Promise<void> | null = null;
+      t.whileWriting(async (file) => {
+        if (file !== 'takes.json') return;
+        const n = ++lists;
+        other ??= behind(t, first);
+        await Bun.sleep(5);
+        if (fails.includes(n)) throw Object.assign(new Error('full'), { name: 'QuotaExceededError' });
+      });
+      await t.rec.finish();
+      await other;
+      t.whileWriting(async () => {});
+      expect(t.rec.message).toBe('The take was not saved: the browser’s storage is full.');
+      expect(t.rec.unsaved).not.toBeNull();
+      // Whatever happened: no list names audio that isn't there.
+      expect(t.takes().filter((x) => !t.files.has(`song/${x.file}`))).toEqual([]);
+      return { t, first };
+    }
+
+    test('a rename: it stays, the new take is in no list, and Save again stores it', async () => {
+      const { t, first } = await twoTakes((x, id) => x.rec.rename(0, id, 'Solo'));
+      expect(t.takes().map((x) => x.name)).toEqual(['Solo']);
+      expect(t.rec.takesOf(0).map((x) => x.name)).toEqual(['Solo']);
+      expect(t.rec.activeOf(0)?.id).toBe(first);
+      expect([...t.files.keys()].sort()).toEqual([`song/${first}.wav`, 'song/takes.json']);
+      await t.rec.saveUnsaved();
+      expect(t.takes().map((x) => x.name)).toEqual(['Solo', 'Take 1']);
+      expect(t.takes().every((x) => t.files.has(`song/${x.file}`))).toBe(true);
+    });
+
+    test('the song is loaded again too: the new take doesn’t come back into the list', async () => {
+      const { t, first } = await twoTakes(async (x, id) => {
+        await Promise.all([x.rec.rename(0, id, 'Solo'), x.rec.songLoaded()]);
+      });
+      expect(t.rec.takesOf(0).map((x) => x.id)).toEqual([first]);
+      expect(t.takes().map((x) => x.id)).toEqual([first]);
+    });
+
+    test('the list can’t be put right either: the audio it names stays', async () => {
+      const { t } = await twoTakes((x, id) => x.rec.rename(0, id, 'Solo'), [1, 3]);
+      expect(t.takes()).toHaveLength(2);
+    });
+
+    test('nothing waits behind it: neither half is left', async () => {
+      const { t, first } = await twoTakes(async () => {});
+      expect(t.takes().map((x) => x.id)).toEqual([first]);
+      expect([...t.files.keys()].sort()).toEqual([`song/${first}.wav`, 'song/takes.json']);
+    });
+  });
+
   test('changes are written in the order they were made, also when the first one is slow', async () => {
     const t = setup();
     await t.start();
@@ -702,6 +789,40 @@ describe('two things at once', () => {
     expect(t.rec.takesOf(0)[0]!.name).toBe('A');
   });
 
+  test('the song is loaded again twice while a take is renamed: the new name stays, and so do the others', async () => {
+    const t = setup();
+    const take = (id: string) => ({ id, name: id, file: `${id}.wav`, createdAt: '', startMs: 0, offsetMs: 0, durationMs: 1000 });
+    const list = ['A', 'B'].reduce((f, id) => addTake(f, '#0', take(id)), emptyTakes());
+    t.files.set('song/takes.json', new TextEncoder().encode(serializeTakes(list)));
+    await t.rec.songLoaded();
+    t.whileReading((file) => Bun.sleep(file === 'takes.json' ? 20 : 0));
+    // The song was changed outside the app, and again.
+    const reads = [t.rec.songLoaded()];
+    const renamed = t.rec.rename(0, 'A', 'Solo');
+    await Bun.sleep(5);
+    reads.push(t.rec.songLoaded());
+    await Promise.all([...reads, renamed]);
+    expect(t.takes().map((x) => x.name)).toEqual(['Solo', 'B']);
+    expect(t.rec.takesOf(0).map((x) => x.name)).toEqual(['Solo', 'B']);
+    // What is stored next still has it.
+    await t.rec.rename(0, 'B', 'Verse');
+    expect(t.takes().map((x) => x.name)).toEqual(['Solo', 'Verse']);
+  });
+
+  test('the first reading of the takes is overtaken by a second one: a new take doesn’t take the place of the list', async () => {
+    const t = setup();
+    const old = { id: 'A', name: 'Take 1', file: 'A.wav', createdAt: '', startMs: 0, offsetMs: 0, durationMs: 1000 };
+    t.files.set('song/takes.json', new TextEncoder().encode(serializeTakes(addTake(emptyTakes(), '#0', old))));
+    t.whileReading((file) => Bun.sleep(file === 'takes.json' ? 20 : 0));
+    const reads = [t.rec.songLoaded()];
+    const added = t.rec.addTakeFrom(0, new Float32Array(480), 0, 'Clip');
+    await Bun.sleep(5);
+    reads.push(t.rec.songLoaded());
+    await Promise.all([...reads, added]);
+    expect(t.takes().map((x) => x.name)).toEqual(['Take 1', 'Clip']);
+    expect(t.rec.takesOf(0).map((x) => x.name)).toEqual(['Take 1', 'Clip']);
+  });
+
   test('speed is back before the next take can begin, also while the input closes', async () => {
     const t = setup();
     await t.start();
@@ -728,6 +849,34 @@ describe('two things at once', () => {
     t.atEnd((got) => got);
     await t.rec.saveUnsaved();
     expect(t.takes()).toHaveLength(1);
+  });
+
+  test('a take kept as it was heard is placed with the count-in before the bar it began at', async () => {
+    // Where the song begins, bar 1 or bar 4, and how much the input gave: all of it, or it fell silent in the count-in.
+    const kept = async (bar: number, heard: 'all' | number) => {
+      const t = setup();
+      t.app.seekBar(bar);
+      await t.start();
+      t.countIn();
+      t.play(1500);
+      t.atEnd((got) => {
+        if (heard === 'all') return { ...got, info: { ...got.info, stamps: null } };
+        const frames = heard * 48;
+        const stamps = (got.info.stamps as [number, number][]).filter(([f]) => f < frames);
+        return { info: { ...got.info, frames, stamps } as never, samples: got.samples.slice(0, frames * 4) };
+      });
+      await t.rec.finish();
+      expect(t.rec.message).toStartWith('The take was not saved');
+      return t.rec.unsaved!.take;
+    };
+    const near = (take: { startMs: number }, ms: number) => expect(Math.abs(take.startMs - ms)).toBeLessThan(80);
+    near(await kept(3, 'all'), 3 * BAR_MS - BAR_MS);
+    near(await kept(0, 'all'), -BAR_MS);
+    const short = await kept(3, 500);
+    near(short, 3 * BAR_MS - BAR_MS);
+    expect(short.durationMs).toBe(500);
+    // All of it was before the song: there it could not be seen in Tracks.
+    near(await kept(0, 500), 0);
   });
 
   test('the input comes back: what became of the take can still be read, and a take that began meanwhile isn’t cut', async () => {
@@ -761,4 +910,35 @@ describe('two things at once', () => {
     await t.rec.finish();
     expect(t.takes()).toHaveLength(2);
   });
+
+  test('the browser asks for the microphone again as the input comes back: without an answer, Record gives up and says why', async () => {
+    const t = setup();
+    Object.assign(t.app, { inBrowser: true });
+    await t.rec.setOpen(true);
+    const { open } = t.backend;
+    let answer = () => {};
+    t.backend.open = async () => {
+      await new Promise<void>((done) => (answer = done));
+      return open();
+    };
+    t.fault({ kind: 'invalidated', message: '', atMs: 0 });
+    await Bun.sleep(350);
+    void t.rec.start();
+    expect(t.rec.status as string).toBe('starting');
+    await Bun.sleep(3200);
+    expect([t.rec.status as string, t.rec.message]).toEqual(['idle', t.rec.waitsFor]);
+    expect([t.capturing(), t.app.plays]).toEqual([false, 0]);
+    // Answered while Record waits: the take begins then.
+    const again = t.rec.start();
+    await Bun.sleep(50);
+    expect(t.rec.status as string).toBe('starting');
+    answer();
+    await again;
+    expect(t.rec.status as string).toBe('recording');
+    t.countIn();
+    t.play(1500);
+    await t.rec.finish();
+    oneTake(t, 1500);
+    await t.rec.setOpen(false);
+  }, 8000);
 });

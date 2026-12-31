@@ -267,6 +267,7 @@ function setup(opts: { devices?: InputDevice[]; failOpen?: string } = {}) {
   return {
     rec,
     app,
+    backend,
     files,
     spools,
     opened,
@@ -346,6 +347,29 @@ describe('recovering takes', () => {
     expect(await t.rec.recoverSpools()).toBeNull();
     expect(t.spools.size).toBe(0);
     expect(parseTakes(new TextDecoder().decode(t.files.get('song/takes.json'))).tracks['#0']!.takes).toHaveLength(1);
+  });
+
+  test('nor when the song is loaded again while its takes are read', async () => {
+    const t = setup();
+    const saved = { id: 'T1', name: 'Take 1', file: 'T1.wav', createdAt: '', startMs: 0, offsetMs: 0, durationMs: 2000 };
+    t.files.set('song/takes.json', new TextEncoder().encode(serializeTakes(addTake(emptyTakes(), '#0', saved))));
+    t.spools.set('T1', spool('song', 'T1'));
+    const { read } = t.backend;
+    t.backend.read = async (song, file) => {
+      const was = await read(song, file);
+      if (file === 'takes.json') await Bun.sleep(20);
+      return was;
+    };
+    const reads = [t.rec.songLoaded()];
+    const recovering = t.rec.recoverSpools();
+    await Bun.sleep(5);
+    reads.push(t.rec.songLoaded());
+    expect(await recovering).toBeNull();
+    await Promise.all(reads);
+    const list = parseTakes(new TextDecoder().decode(t.files.get('song/takes.json'))).tracks['#0']!.takes;
+    expect(list.map((x) => x.name)).toEqual(['Take 1']);
+    expect(t.files.has('song/T1.wav')).toBe(false);
+    expect(t.spools.size).toBe(0);
   });
 
   test('a spool without placement waits a minute, then goes', async () => {

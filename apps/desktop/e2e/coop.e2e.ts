@@ -245,6 +245,8 @@ test('the room is read-only once the owner’s Bands has lapsed', async () => {
 });
 
 test('offline: the banner says what still works, and it reconnects when the network is back', async () => {
+  // The banner's own code comes after the first paint, and this page was just reloaded: without a network it can't come any more.
+  await expect(band.locator('#score .notices')).toBeAttached();
   // The socket is left as it is: without a network it looks open, and the app has to notice by itself.
   await band.context().setOffline(true);
   await expect.poll(() => app(band, (a) => a.shared.state), { timeout: 15_000 }).toBe('offline');

@@ -142,6 +142,11 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 
 ### Fixed
 
+- Record no longer hangs on “Starting” when a lost input comes back and the browser asks for the microphone again. Without an answer it stops after 3 seconds and says what it waits for.
+- One of your own songs that is loaded twice in quick succession keeps its list of takes, also when a take is added, renamed or recovered just then. The change could undo itself, or take the place of the whole list.
+- Browser version: when a take can’t be stored and another take is renamed or chosen at that moment, the list no longer names the new take without its audio. It waits under Save again, as always.
+- Browser version: a recording that couldn’t be made into a take, and is kept with its count-in, is placed about where it was heard. It began a count-in too late.
+- When the song doesn’t start and is counted in once more, stopping in that second count-in keeps what you played. It said that nothing was recorded, and the recording was gone in the desktop app.
 - Play or Space pressed while a take starts no longer leaves the app recording while the song stands still. When the sound does stop, the recording ends by itself, says so, and keeps what was recorded.
 - Two changes to a song’s takes at the same moment (a rename while a take is saved, for example) no longer undo each other.
 - In Tracks, the notice about a take that isn’t saved is no longer hidden behind the lanes.
