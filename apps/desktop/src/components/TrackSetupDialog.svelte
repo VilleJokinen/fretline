@@ -170,7 +170,7 @@
               <p class:err={customError} role="status">{customError || 'String 1 is the highest.'}</p>
               <div class="apply">
                 <div class="name"><Field aria-label="{t.name} tuning name" placeholder="A name for it, if you like" maxlength={40} bind:value={custom.name} /></div>
-                <Button kind="plain" onclick={() => void leaveCustom()}>Cancel</Button>
+                <Button data-moves kind="plain" onclick={() => void leaveCustom()}>Cancel</Button>
                 <Button type="submit" disabled={!!customError}>Apply tuning</Button>
               </div>
             </form>
@@ -202,7 +202,7 @@
       </div>
     {/if}
   {/if}
-  {#snippet buttons()}<Button kind="main" onclick={close}>Done</Button>{/snippet}
+  {#snippet buttons()}<Button data-moves kind="main" onclick={close}>Done</Button>{/snippet}
 </Window>
 
 <style>

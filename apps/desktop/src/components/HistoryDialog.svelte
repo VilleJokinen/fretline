@@ -138,7 +138,6 @@
 
   // What was there before the last restore, one press away. The message with Undo would be behind this window.
   let back = $state.raw<Row['restore'] | null>(null);
-  let undone: HTMLElement | null = null;
   let list = $state<HTMLElement>();
   let failed = $state('');
   let busy = $state(false);
@@ -151,8 +150,10 @@
     else failed = app.toast ?? 'It couldn’t be restored. Try again.';
     busy = false;
     await tick();
-    // To Undo, or after that to what can be restored now.
-    if (!failed) (undone ?? list?.querySelector('button'))?.focus();
+    if (failed) return;
+    // To Done, where the next Enter restores nothing. Left first: it may have been put there while this took long, only to wait.
+    (document.activeElement as HTMLElement | null)?.blur();
+    list?.closest('dialog')?.querySelector<HTMLElement>('footer [data-moves]')?.focus();
   }
   $effect(() => {
     void id;
@@ -183,7 +184,7 @@
   {/if}
   {#if failed}<p class="err" role="alert">{failed}</p>{/if}
   {#if back}
-    <div class="restored" role="status" {@attach (el) => ((undone = el.querySelector('button')), () => (undone = null))}>
+    <div class="restored" role="status">
       <span>Restored. It is the newest version now.</span>
       <Button size="small" disabled={busy || !!blocked} onclick={() => void restore(back!, true)}>Undo</Button>
     </div>
@@ -211,7 +212,7 @@
   {:else}
     <p class="empty">{shared ? 'Nobody has edited it since it was shared. Every edit will be here.' : 'No versions yet. Each time you edit the song, the one before is kept here.'}</p>
   {/if}
-  {#snippet buttons()}<Button kind="main" onclick={() => (app.historyOpen = false)}>Done</Button>{/snippet}
+  {#snippet buttons()}<Button data-moves kind="main" onclick={() => (app.historyOpen = false)}>Done</Button>{/snippet}
 </Window>
 
 <style>

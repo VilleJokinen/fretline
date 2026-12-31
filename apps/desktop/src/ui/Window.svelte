@@ -103,7 +103,7 @@
         {#if sub}<p>{sub}</p>{/if}
       </div>
       {@render aside?.()}
-      {#if !buttons}<IconButton icon={X} label="Close" onclick={onclose} />{/if}
+      {#if !buttons}<IconButton icon={X} label="Close" data-moves onclick={onclose} />{/if}
     </header>
     <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
     <div class="body" tabindex={textOnly ? 0 : undefined} bind:this={body}>{@render children()}</div>

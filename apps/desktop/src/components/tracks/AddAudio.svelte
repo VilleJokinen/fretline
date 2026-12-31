@@ -82,15 +82,15 @@
 
 {#snippet buttons()}
   {#if imp?.error}
-    <Button kind="plain" onclick={close}>Close</Button>
+    <Button data-moves kind="plain" onclick={close}>Close</Button>
     {#if imp.error.canKeepPartial && imp.error.keepMs}
       <Button onclick={() => void backing.keepPartial()}>Keep the first {formatDuration(imp.error.keepMs)}</Button>
     {/if}
     <Button kind="main" onclick={again}>Choose another file</Button>
   {:else if imp}
-    <Button kind="plain" onclick={close}>Cancel</Button>
+    <Button data-moves kind="plain" onclick={close}>Cancel</Button>
   {:else}
-    <Button kind="plain" onclick={close}>Cancel</Button>
+    <Button data-moves kind="plain" onclick={close}>Cancel</Button>
     <Button kind="main" onclick={() => ((view.adding = false), view.chooseFile())}>Choose a file</Button>
   {/if}
 {/snippet}

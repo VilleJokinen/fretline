@@ -131,11 +131,11 @@
     {/if}
   </div>
   {#snippet buttons()}
-    <Button kind="plain" onclick={closeJoin}>Cancel</Button>
+    <Button data-moves kind="plain" onclick={closeJoin}>Cancel</Button>
     {#if already}
       <Button kind="main" onclick={openIt}>Open {already.title}</Button>
     {:else if trouble?.fix === 'link'}
-      <Button kind="main" onclick={another}>Use another link</Button>
+      <Button data-moves kind="main" onclick={another}>Use another link</Button>
     {:else if signedIn}
       <Button kind="main" onclick={() => void join()} disabled={!invite || !app.online} busy={app.shared.busy} busyWord="Joining">{trouble ? 'Try again' : 'Join'}</Button>
     {/if}

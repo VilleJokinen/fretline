@@ -97,9 +97,9 @@
 {/snippet}
 
 {#snippet foot()}
-  {#if entry}<Button kind="plain" onclick={back}>Back</Button>{/if}
+  {#if entry}<Button data-moves kind="plain" onclick={back}>Back</Button>{/if}
   {#if view === 'people'}
-    <Button kind={shared.link ? 'quiet' : 'main'} onclick={close}>Done</Button>
+    <Button data-moves kind={shared.link ? 'quiet' : 'main'} onclick={close}>Done</Button>
   {:else if view === 'files'}
     <Button kind="main" busy={app.shareBusy} busyWord="Saving" onclick={() => void app.shareSong()}>Save</Button>
   {:else if flow.at === 'band' && flow.closed === 'lapsed'}

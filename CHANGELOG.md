@@ -62,7 +62,7 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 - Tags has the tags of your other songs as buttons, so that a tag is one press and not spelled two ways.
 - Join says whose band it is, and what to do when it can’t let you in: no connection, not signed in, a link that has ended or isn’t one, a band whose plan has ended, a band you are in already.
 - Harmonize, the tap window, the stop question of a recording and the band’s windows look and close like the other windows, and Esc goes back one step at a time.
-- In a window with steps and in Settings, Esc goes back one step also after a click beside the controls, and the keyboard goes on from the nearest control when the one it was on goes away.
+- In a window with steps and in Settings, Esc goes back one step also after a click beside the controls, and the keyboard goes on close by when the control it was on goes away, never on a button that deletes or restores something. A held Enter presses once.
 - Deleting a take everyone has says which take, and that it can’t be brought back.
 - Settings has eleven sections in plain words: Look, Sound, Practice, Recording, Shortcuts, Account and plan, Bands, Backup, Claude, About and updates, Advanced. From Home, All songs or a band it is a page; over a song it is a window. The theme is chosen from three pictures. Everything you have set stays as it was, and Ctrl+K finds a setting by its old name too. Input, Test timing and the export folder are together under Recording, and cloud backup is under Backup.
 - The keyboard shortcuts (F1) are grouped as the app's screens are and can be searched by name or key. Settings → Shortcuts has the same list, where each key can be changed and put back.

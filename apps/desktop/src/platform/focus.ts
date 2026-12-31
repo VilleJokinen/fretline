@@ -3,8 +3,8 @@
 import { tick } from 'svelte';
 
 export const nowhere = () => !document.activeElement || document.activeElement === document.body;
-/** On no control: nowhere, or on the window or the page itself, where a press beside the controls puts it. */
-export const onNoControl = () => nowhere() || document.activeElement!.matches('dialog, #page');
+/** On no control: nowhere, on the window or the page itself, where a press beside the controls puts it, or on a heading. */
+export const onNoControl = () => nowhere() || document.activeElement!.matches('dialog, #page, h1, h2, [role="heading"]');
 
 /** After a step in a dialog replaced its own button: the next step's main button, or the first one that works. */
 export async function focusNextStep(dialog: HTMLElement | null | undefined): Promise<void> {

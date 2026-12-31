@@ -75,15 +75,15 @@
           {#if stage === 'have'}
             <strong class="says" role="status">You have Pro</strong>
             <p>It is on your account, {account.email}, and works offline.</p>
-            <Button kind="main" size="large" onclick={close}>Done</Button>
+            <Button data-moves kind="main" size="large" onclick={close}>Done</Button>
           {:else if stage === 'cannot'}
             <strong class="says">Not for sale here yet</strong>
             <p>This version has no accounts, and Pro belongs to one.</p>
             <Button size="large" onclick={settings}>Account and plan</Button>
-            <Button kind="plain" size="large" onclick={close}>Not now</Button>
+            <Button data-moves kind="plain" size="large" onclick={close}>Not now</Button>
           {:else if stage === 'signin'}
             <SignInForm {app} why="Pro belongs to an account, so it follows you to any computer." />
-            <Button kind="plain" size="large" onclick={() => (signing = false)}>Back</Button>
+            <Button data-moves kind="plain" size="large" onclick={() => (signing = false)}>Back</Button>
           {:else}
             <div class="price">{price.now}</div>
             <p>Once, not a subscription.{#if price.later}<br />Launch price, later {price.later}.{/if}</p>
@@ -95,7 +95,7 @@
             {:else}
               <Button kind="main" size="large" disabled={!app.online} onclick={getPro}>Get Pro</Button>
             {/if}
-            <Button kind="plain" size="large" onclick={close}>Not now</Button>
+            <Button data-moves kind="plain" size="large" onclick={close}>Not now</Button>
             {#if stage === 'buy'}
               <Button kind="plain" size="small" busy={account.busy} busyWord="Checking" disabled={!app.online} onclick={() => (signedIn ? void account.restore() : (signing = true))}
                 >{signedIn ? 'I have Pro, check again' : 'I have Pro, sign in'}</Button

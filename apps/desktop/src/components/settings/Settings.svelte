@@ -120,7 +120,7 @@
     {#each SECTIONS as s, i (s.id)}
       {@const Icon = s.icon}
       {@const on = s.id === view.section}
-      <button class="ghost" class:here={on} class:apart={i > 0 && SECTIONS[i - 1]!.group !== s.group} aria-current={on ? 'page' : undefined} onclick={() => go(s.id)}
+      <button class="ghost" data-moves class:here={on} class:apart={i > 0 && SECTIONS[i - 1]!.group !== s.group} aria-current={on ? 'page' : undefined} onclick={() => go(s.id)}
         ><Icon size={19} {on} /><span>{s.name}</span></button
       >
     {/each}
@@ -128,12 +128,12 @@
   <div class="main">
     <header>
       {#if view.part}
-        <IconButton class="back" icon={CaretLeft} label="Back to {now.name}" onclick={() => view.back()} />
+        <IconButton class="back" data-moves icon={CaretLeft} label="Back to {now.name}" onclick={() => view.back()} />
         <!-- For a phone's Back. -->
         <button hidden data-layer="click" aria-label="Back" onclick={() => view.back()}></button>
       {/if}
       <strong class="name" role="heading" aria-level={view.level}>{view.part ? PARTS[view.part] : now.name}</strong>
-      {#if inWindow}<IconButton icon={X} label="Close" onclick={onclose} />{/if}
+      {#if inWindow}<IconButton icon={X} label="Close" data-moves onclick={onclose} />{/if}
     </header>
     <div class="body" data-section={view.section} data-part-open={view.part ?? undefined} bind:this={body}><Section {app} /></div>
   </div>

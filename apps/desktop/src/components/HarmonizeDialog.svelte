@@ -230,7 +230,7 @@
   </div>
   {#snippet buttons()}
     {#if step === 'form'}
-      <Button kind="plain" onclick={() => (app.harmonizeOpen = false)}>Cancel</Button>
+      <Button data-moves kind="plain" onclick={() => (app.harmonizeOpen = false)}>Cancel</Button>
       <Button
         disabled={busy || hasKeyProblem}
         title="Write the harmony with the app's own rules, then copy a prompt that asks Claude to refine it"
@@ -243,7 +243,7 @@
         <Button kind="main" disabled={busy || hasKeyProblem} onclick={() => void go(false, false)}>Harmonize</Button>
       {/if}
     {:else}
-      <Button kind="plain" onclick={() => (step = 'form')}>Back</Button>
+      <Button data-moves kind="plain" onclick={() => (step = 'form')}>Back</Button>
       <Button disabled={busy} onclick={() => void go(pending!.newTrack, pending!.refine, false)}>This harmony only</Button>
       <Button kind="main" disabled={busy} onclick={() => void go(pending!.newTrack, pending!.refine, true)}>Save in the song</Button>
     {/if}

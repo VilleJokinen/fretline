@@ -69,7 +69,7 @@
     {summary}
   </p>
   {#snippet buttons()}
-    <Button kind="plain" onclick={() => win.close()}>Cancel</Button>
+    <Button data-moves kind="plain" onclick={() => win.close()}>Cancel</Button>
     <Button onclick={() => (taps = [])} disabled={!taps.length}>Start over</Button>
     <Button kind="main" onclick={use} disabled={!result}>Use taps</Button>
   {/snippet}

@@ -20,6 +20,44 @@ async function focusIn(page: Page, at: string) {
   await expect(page.locator(`${at} :is(button, input, select, a, summary):focus`)).toHaveCount(1);
 }
 
+/** The focus is on a field, a heading or what only moves about in the window: the next Enter does no damage. */
+async function harmless(page: Page) {
+  await page.waitForTimeout(150);
+  const at = await page.evaluate(() => {
+    const el = document.activeElement!;
+    const ok =
+      !!el.closest('dialog[open], #page') &&
+      el.matches('[data-moves], h1, h2, [role="heading"], select, input:not([type="checkbox"], [type="radio"])');
+    return ok ? 'harmless' : el.outerHTML.slice(0, 200);
+  });
+  expect(at).toBe('harmless');
+}
+/** Enter as a held key sends it: again and again until it comes up. */
+async function hold(page: Page, key = 'Enter', times = 40) {
+  for (let i = 0; i < times; i++) {
+    await page.keyboard.down(key);
+    await page.waitForTimeout(25);
+  }
+  await page.keyboard.up(key);
+  await page.waitForTimeout(150);
+}
+/** A song of one's own with this many versions, and its History open. */
+async function history(page: Page, versions: number) {
+  await own(page);
+  await app(
+    page,
+    `for (let i = 1; i < ${versions}; i++) {
+       const now = await a.library.read(a.current.id);
+       const song = JSON.parse(typeof now.data === 'string' ? now.data : new TextDecoder().decode(now.data));
+       const revision = song.meta.revision ?? 1;
+       song.tempo = 100 + i;
+       Object.assign(song.meta, { revision: revision + 1, updatedBy: 'user', updatedAt: new Date().toISOString() });
+       await a.library.saveSong(a.current.id, JSON.stringify(song), revision, false);
+     }
+     await a.openHistory();`,
+  );
+}
+
 test('Settings in a window: Esc after a press on the heading goes back a step, then closes', async ({ page }) => {
   await songs.start(page);
   await app(page, "a.openSettings('advanced');");
@@ -86,7 +124,7 @@ test('Share: the focus stays when a link is revoked and when the connection goes
   await dialog(page).getByRole('button', { name: 'Revoke' }).focus();
   await app(page, 'a.shared.invites = [];');
   await expect(dialog(page).getByRole('button', { name: 'Revoke' })).toHaveCount(0);
-  await focusIn(page, 'dialog[open]');
+  await harmless(page);
   await page.keyboard.press('Escape');
   await expect(dialog(page).getByRole('heading', { name: 'Share Paper Boats' })).toBeVisible();
 });
@@ -112,7 +150,11 @@ test('Tracks and tuning: the focus stays after a tuning by hand and after a trac
   const name = (await remove.getAttribute('aria-label'))!;
   await remove.click();
   await expect(dialog(page).getByRole('button', { name, exact: true })).toHaveCount(0);
-  await focusIn(page, 'dialog[open]');
+  await expect(
+    dialog(page)
+      .getByLabel(/^Track \d name$/)
+      .last(),
+  ).toBeFocused();
 });
 
 test('Settings: the focus stays when a key is put back and when a SoundFont is removed', async ({ page }) => {
@@ -121,17 +163,18 @@ test('Settings: the focus stays when a key is put back and when a SoundFont is r
   await dialog(page)
     .getByRole('button', { name: /^Reset Click/ })
     .click();
-  await expect(dialog(page).getByRole('button', { name: /^Click: a tick on every beat: / })).toBeFocused();
+  // Not the key beside it: Enter there asks for a new key, and the next Enter would be it.
+  await expect(dialog(page).getByRole('searchbox', { name: 'Search shortcuts' })).toBeFocused();
   await app(page, "a.soundFontFiles = [{ name: 'mine.sf2', size: 2e6 }]; a.openSettings('sound');");
   await dialog(page)
     .getByRole('button', { name: /^Remove / })
     .focus();
   await app(page, 'a.soundFontFiles = [];');
   await expect(dialog(page).getByRole('button', { name: /^Remove / })).toHaveCount(0);
-  await focusIn(page, 'dialog[open]');
+  await harmless(page);
 });
 
-test('Delete account: Esc at the code leaves the question, with the focus on the button that asks for it', async ({ page }) => {
+test('Delete account: Esc at the code leaves the question, with the focus on nothing that mails another code', async ({ page }) => {
   await songs.start(page);
   await app(
     page,
@@ -142,7 +185,8 @@ test('Delete account: Esc at the code leaves the question, with the focus on the
   await app(page, 'a.account.deleting = true;');
   await expect(dialog(page).getByRole('textbox', { name: 'Delete code' })).toBeFocused();
   await page.keyboard.press('Escape');
-  await expect(dialog(page).getByRole('button', { name: 'Mail me a code to delete it' })).toBeFocused();
+  await expect(dialog(page).getByRole('button', { name: 'Mail me a code to delete it' })).toBeVisible();
+  await harmless(page);
 });
 
 test('Join: when the link turns out to have ended, the focus is on the button that helps', async ({ page }) => {
@@ -158,20 +202,8 @@ test('Join: when the link turns out to have ended, the focus is on the button th
   await expect(dialog(page).getByRole('button', { name: 'Use another link' })).toBeFocused();
 });
 
-test('History with many versions scrolls inside: the heading and Done stay, and the focus goes to Undo and on', async ({ page }) => {
-  await own(page);
-  await app(
-    page,
-    `for (let i = 0; i < 20; i++) {
-       const now = await a.library.read(a.current.id);
-       const song = JSON.parse(typeof now.data === 'string' ? now.data : new TextDecoder().decode(now.data));
-       const revision = song.meta.revision ?? 1;
-       song.tempo = 100 + i;
-       Object.assign(song.meta, { revision: revision + 1, updatedBy: 'user', updatedAt: new Date().toISOString() });
-       await a.library.saveSong(a.current.id, JSON.stringify(song), revision, false);
-     }
-     await a.openHistory();`,
-  );
+test('History with many versions scrolls inside: the heading and Done stay, and the focus goes to Done', async ({ page }) => {
+  await history(page, 21);
   const restore = dialog(page).getByRole('button', { name: /^Restore version/ });
   await restore.last().scrollIntoViewIfNeeded();
   expect(
@@ -183,11 +215,104 @@ test('History with many versions scrolls inside: the heading and Done stay, and 
   await expect(dialog(page).getByRole('button', { name: 'Done' })).toBeInViewport({ ratio: 1 });
   await restore.last().click();
   const undo = dialog(page).getByRole('button', { name: 'Undo' });
+  const done = dialog(page).getByRole('button', { name: 'Done' });
+  await expect(undo).toBeVisible();
+  await expect(done).toBeFocused();
+  for (let i = 0; i < 30 && !(await undo.evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press('Shift+Tab');
   await expect(undo).toBeFocused();
-  await expect(undo).toBeInViewport();
-  await undo.click();
+  await page.keyboard.press('Enter');
   await expect(undo).toHaveCount(0);
-  await focusIn(page, 'dialog[open]');
+  await expect(done).toBeFocused();
+});
+
+for (const how of ['held', 'pressed three times'])
+  test(`Enter ${how} on Restore restores once, and on a bin removes one track`, async ({ page }) => {
+    const press = async () => {
+      if (how === 'held') return hold(page);
+      for (let i = 0; i < 3; i++) {
+        await page.keyboard.press('Enter');
+        await page.waitForTimeout(250);
+      }
+    };
+    await history(page, 5);
+    const newest = () => app(page, 'return Math.max(...(await a.library.history(a.current.id)).map((r) => r.revision));');
+    await dialog(page)
+      .getByRole('button', { name: /^Restore version/ })
+      .last()
+      .focus();
+    const before = await newest();
+    await press();
+    await page.waitForTimeout(300);
+    expect(await newest()).toBe(before + 1);
+    await app(page, 'a.historyOpen = false;');
+
+    await app(page, "a.updateSettings((s) => (s.display.tabEditor = true)); a.setMode('edit', 0);");
+    await expect.poll(() => app(page, 'return a.editing;'), { timeout: 15_000 }).toBe(true);
+    await app(
+      page,
+      "for (const trackKind of ['bass', 'drums', 'keys']) a.runEdit({ kind: 'addTrack', trackKind }); a.setMode('edit', 0); a.trackSetupOpen = true;",
+    );
+    const names = dialog(page).getByLabel(/^Track \d+ name$/);
+    await expect(names.first()).toBeVisible();
+    const tracks = await names.count();
+    await dialog(page)
+      .getByRole('button', { name: /^Remove / })
+      .last()
+      .focus();
+    await expect(
+      dialog(page)
+        .getByRole('button', { name: /^Remove / })
+        .last(),
+    ).toBeFocused();
+    await press();
+    await expect(names).toHaveCount(tracks - 1);
+    await expect(names.last()).toBeFocused();
+  });
+
+test('a held Space presses nothing it comes to, and held arrows go on', async ({ page }) => {
+  await songs.start(page);
+  await app(page, "a.updateSettings((s) => (s.audio.masterVolume = 0.2)); a.openSettings('sound');");
+  await dialog(page).getByRole('slider', { name: 'Master volume' }).focus();
+  await hold(page, 'ArrowRight', 5);
+  expect(await app(page, 'return a.settings.audio.masterVolume;')).toBeGreaterThan(0.4);
+  await page.keyboard.down(' ');
+  await dialog(page).getByRole('button', { name: 'Close' }).focus();
+  await page.keyboard.down(' ');
+  await page.keyboard.up(' ');
+  await expect(dialog(page)).toHaveCount(1);
+  await page.keyboard.press(' ');
+  await expect(dialog(page)).toHaveCount(0);
+});
+
+test('a held Enter on the + of a number goes on counting', async ({ page }) => {
+  await songs.start(page);
+  await app(page, 'a.newSongOpen = true;');
+  const speed = dialog(page).getByRole('spinbutton', { name: 'Speed' });
+  const before = Number(await speed.getAttribute('aria-valuenow'));
+  await dialog(page).getByRole('button', { name: 'Speed: one more' }).focus();
+  await hold(page, 'Enter', 6);
+  await expect(speed).toHaveAttribute('aria-valuenow', String(before + 6));
+});
+
+test('a button that is off for longer gets the focus back, unless the person has moved on', async ({ page }) => {
+  await fakeBand(page, 'owner');
+  await songs.start(page);
+  await songs.menu(page, 'Paper Boats', 'Share');
+  await dialog(page).getByRole('button', { name: 'Who can edit' }).click();
+  const link = dialog(page).getByRole('button', { name: 'New link' });
+  await link.focus();
+  await app(page, 'a.online = false;');
+  await page.waitForTimeout(1000);
+  await harmless(page);
+  await app(page, 'a.online = true;');
+  await expect(link).toBeFocused();
+  await app(page, 'a.online = false;');
+  await page.waitForTimeout(1000);
+  await page.keyboard.press('Tab');
+  const moved = await page.evaluate(() => (document.activeElement as HTMLElement).innerText);
+  await app(page, 'a.online = true;');
+  await page.waitForTimeout(150);
+  expect(await page.evaluate(() => (document.activeElement as HTMLElement).innerText)).toBe(moved);
 });
 
 test.describe('with a finger', () => {

@@ -41,7 +41,7 @@
     {/if}
   </form>
   {#snippet buttons()}
-    <Button kind="plain" onclick={onClose}>Cancel</Button>
+    <Button data-moves kind="plain" onclick={onClose}>Cancel</Button>
     <Button kind="main" type="submit" form="tags">Save</Button>
   {/snippet}
 </Window>

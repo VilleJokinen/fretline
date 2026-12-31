@@ -64,7 +64,7 @@
             </span>
           </span>
           <Button kind="danger" onclick={() => remove(r.id)}>Delete</Button>
-          <Button kind="plain" onclick={(e) => void keep(e.currentTarget.closest('li'))}>Cancel</Button>
+          <Button data-moves kind="plain" onclick={(e) => void keep(e.currentTarget.closest('li'))}>Cancel</Button>
         {:else}
           {@render song(r.title, r.artist, `${size(r.bytes)} · backed up ${date(r.updated)} · ${r.here ? 'on this device' : 'not on this device'}`)}
           {@render restore(r)}

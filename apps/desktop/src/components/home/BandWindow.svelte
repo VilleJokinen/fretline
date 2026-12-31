@@ -80,7 +80,7 @@
   {#if others}<p>{others === 1 ? '1 imported tab isn’t' : `${others} imported tabs aren’t`} listed: edit {others === 1 ? 'it' : 'them'} once first.</p>{/if}
   {#if sh.error}<p class="err" role="alert">{sh.error}</p>{/if}
   {#snippet buttons()}
-    <Button kind="plain" onclick={close}>Cancel</Button>
+    <Button data-moves kind="plain" onclick={close}>Cancel</Button>
     <Button kind="main" disabled={!song} busy={sh.busy} busyWord="Adding" onclick={() => void add()}>Add the song</Button>
   {/snippet}
 </Window>
@@ -103,7 +103,7 @@
     }}
   />
   {#snippet buttons()}
-    <Button kind="plain" onclick={close}>Cancel</Button>
+    <Button data-moves kind="plain" onclick={close}>Cancel</Button>
     <Button kind="main" onclick={rename}>Rename</Button>
   {/snippet}
 </Window>
@@ -124,7 +124,7 @@
     <p>You own this band, so you can’t just leave it. Make someone else the owner under Members and links, then leave. Or delete it for everyone.</p>
   {/if}
   {#snippet buttons()}
-    <Button kind="plain" onclick={close}>Cancel</Button>
+    <Button data-moves kind="plain" onclick={close}>Cancel</Button>
     {#if !band.own || deleting}
       <Button kind="danger" {busy} busyWord={band.own ? 'Deleting' : 'Leaving'} disabled={!app.online} onclick={() => void leave()}>{band.own ? 'Delete the band' : 'Leave the band'}</Button>
     {:else}

@@ -108,7 +108,7 @@
     <p>It opens in Edit. Drums and more parts come from Tracks and tuning{app.claude ? ', or ask Claude to write them' : ''}.</p>
   </form>
   {#snippet buttons()}
-    <Button kind="plain" onclick={() => (app.newSongOpen = false)}>Cancel</Button>
+    <Button data-moves kind="plain" onclick={() => (app.newSongOpen = false)}>Cancel</Button>
     <Button kind="main" type="submit" form="new-song">Create song</Button>
   {/snippet}
 </Window>

@@ -90,7 +90,7 @@
         use:focus
       />
       <Button kind="danger" type="submit" disabled={account.busy || deleteCode.trim().length < 6}>Delete my account</Button>
-      <Button kind="plain" onclick={() => account.cancelDelete()}>Cancel</Button>
+      <Button data-moves kind="plain" onclick={() => account.cancelDelete()}>Cancel</Button>
     </form>
   {:else}
     <div class="acts"><Button kind="danger" onclick={() => void account.startDelete()} disabled={account.busy}>Mail me a code to delete it</Button></div>

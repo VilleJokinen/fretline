@@ -94,7 +94,7 @@
       <div class="acts">
         <Button kind="main" onclick={() => off(false)}>Turn off, keep copies</Button>
         <Button kind="danger" onclick={() => (step = 'delete')}>Turn off and delete copies</Button>
-        <Button kind="plain" onclick={() => void dismiss()}>Cancel</Button>
+        <Button data-moves kind="plain" onclick={() => void dismiss()}>Cancel</Button>
       </div>
     </div>
   {:else if step === 'delete'}
@@ -109,7 +109,7 @@
       </p>
       <div class="acts">
         <Button kind="danger" onclick={() => off(true)}>Delete {copies}</Button>
-        <Button kind="plain" onclick={() => void dismiss()}>Cancel</Button>
+        <Button data-moves kind="plain" onclick={() => void dismiss()}>Cancel</Button>
       </div>
     </div>
   {/if}

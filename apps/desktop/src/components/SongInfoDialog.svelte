@@ -60,7 +60,7 @@
     </div>
     <p>The song starts with this speed and meter. A bar that has its own keeps it: see its details in Edit.</p>
   {/if}
-  {#snippet buttons()}<Button kind="main" onclick={() => (app.songInfoOpen = false)}>Done</Button>{/snippet}
+  {#snippet buttons()}<Button data-moves kind="main" onclick={() => (app.songInfoOpen = false)}>Done</Button>{/snippet}
 </Window>
 
 <style>
