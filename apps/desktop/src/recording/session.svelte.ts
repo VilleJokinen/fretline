@@ -532,9 +532,11 @@ export class RecordSession {
     // Not under a take: once it is saved.
     if (this.status !== 'idle') {
       this.opening = false;
+      this.putOff = true;
       this.scheduleReconnect(300);
       return Promise.resolve(null);
     }
+    this.putOff = false;
     const turn = this.overtake();
     const wanted = () => turn === this.turn;
     const overtaken = new Promise<null>((done) => (this.giveWay = () => done(null)));
@@ -543,6 +545,9 @@ export class RecordSession {
     });
     return (this.opens = Promise.race([opened, overtaken]));
   }
+
+  /** An input was picked during a take and isn't open yet. */
+  private putOff = false;
 
   /** The last opening. A take waits for it. */
   private opens: Promise<unknown> = Promise.resolve();
@@ -1656,6 +1661,10 @@ export class RecordSession {
     if (this.status !== 'idle' || !p || !tl || !songId || this.blocker) {
       if (this.blocker) this.message = this.blocker;
       return;
+    }
+    if (this.putOff) {
+      this.stopReconnect();
+      void this.openInput();
     }
     this.status = 'starting';
     this.message = null;

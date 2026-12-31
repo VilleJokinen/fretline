@@ -1400,6 +1400,7 @@ describe('the desktop app: an input that is slow to open', () => {
       await Bun.sleep(ms[id]!);
       await close();
       x.running = id;
+      t.opened.push(performance.now());
       return { id, name: id, sampleRate: RATE, channels: 2 };
     }) as never;
     t.backend.begin = async (id) => {
@@ -1446,6 +1447,36 @@ describe('the desktop app: an input that is slow to open', () => {
     expect([t.running, t.rec.input?.name, t.rec.reconnecting]).toEqual(['Slow', 'Slow', false]);
     await t.rec.setOpen(false);
   });
+
+  test('picked while a take is recorded, and Record right after it: the next take is from the picked one', async () => {
+    const t = slow({ Slow: 5, Quick: 60 });
+    await t.start();
+    t.countIn();
+    await t.rec.setDevice('Quick');
+    t.play(1000);
+    await t.rec.finish();
+    await t.rec.start();
+    expect([t.rec.status as string, t.from, t.rec.input?.name]).toEqual(['recording', 'Quick', 'Quick']);
+    t.countIn();
+    await Bun.sleep(400);
+    t.play(1000);
+    const opened = t.opened.length;
+    await t.rec.finish();
+    await Bun.sleep(400);
+    expect(t.takes().map((x) => x.device)).toEqual(['Slow', 'Quick']);
+    // It is open already, so nothing opens it once more.
+    expect([t.running, t.rec.reconnecting, t.opened.length]).toEqual(['Quick', false, opened]);
+    // One that takes too long: Record says so, and doesn't use the old one.
+    t.ms.Slow = 3400;
+    await t.start();
+    t.countIn();
+    await t.rec.setDevice('Slow');
+    t.play(1000);
+    await t.rec.finish();
+    await t.rec.start();
+    expect([t.rec.status as string, t.rec.message]).toEqual(['idle', t.rec.waitsFor]);
+    await t.rec.setOpen(false);
+  }, 10_000);
 
   test('Tracks is left, and opened again, while it opens', async () => {
     const t = slow({ Slow: 60 });
