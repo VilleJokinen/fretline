@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { loadPosts, parseFrontMatter } from '../src/lib/content.ts';
 import { COMPARISON } from '../src/site.config.ts';
 import { CARDS } from '../scripts/og-images.ts';
-import { SHOTS_DIR, WEBP_WIDTHS, webpName } from '../scripts/webp.ts';
+import { pictureSize, SHOTS_DIR, webpName } from '../src/lib/shots.ts';
 import { absoluteLinks, atomFeed } from '../src/lib/feed.ts';
 
 const SITE = join(import.meta.dirname, '..');
@@ -71,7 +71,7 @@ describe('screenshots', () => {
     const pngs = readdirSync(SHOTS_DIR).filter((f) => f.endsWith('.png'));
     expect(pngs.length).toBeGreaterThan(0);
     for (const png of pngs) {
-      for (const w of WEBP_WIDTHS) {
+      for (const w of [undefined, pictureSize(png).width / 2]) {
         const file = join(SHOTS_DIR, webpName(png, w));
         expect(existsSync(file)).toBe(true);
         const head = readFileSync(file).subarray(0, 12).toString('latin1');

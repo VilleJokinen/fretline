@@ -255,7 +255,8 @@ const year = new Date().getFullYear();
     color: var(--ink);
   }
   @media (pointer: coarse) {
-    .site-footer nav a {
+    .site-footer nav a,
+    .copyright a {
       min-height: 2.75rem;
     }
   }
@@ -265,5 +266,11 @@ const year = new Date().getFullYear();
     gap: 0.25rem 1.5rem;
     margin-top: 2.5rem;
     font-size: 0.84375rem;
+    align-items: center;
+  }
+  .copyright a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 1.5rem;
   }
 </style>
