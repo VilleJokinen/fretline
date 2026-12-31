@@ -1,5 +1,6 @@
 // When something goes wrong, the message says what to do next, and doing it works.
 import { expect, test, type Page } from '@playwright/test';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { openSettings } from './modes.ts';
 import * as songs from './songs.ts';
@@ -66,10 +67,15 @@ test('an imported Guitar Pro file exports as itself unless you pick MIDI', async
   await expect.poll(() => app(page, (a) => `${a.current?.source} ${!!a.score}`)).toBe('imported true');
   await page.keyboard.press('Control+Shift+E');
   const dialog = page.locator('dialog[open]');
-  await expect(dialog.getByRole('radio', { name: /Original file/ })).toBeChecked();
+  // The tab itself is chosen, not MIDI, and it is the file that was imported, to the byte.
+  await expect(dialog.getByRole('button', { name: 'Guitar Pro', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(dialog.getByRole('button', { name: 'MIDI', exact: true })).toHaveAttribute('aria-pressed', 'false');
+  await expect(dialog).toContainText('The file you imported, unchanged.');
   const download = page.waitForEvent('download');
-  await dialog.getByRole('button', { name: 'Export' }).click();
-  expect((await download).suggestedFilename()).toBe('Glass Harbor.gp');
+  await dialog.getByRole('button', { name: 'Save as Guitar Pro' }).click();
+  const file = await download;
+  expect(file.suggestedFilename()).toBe('Glass Harbor.gp');
+  expect(readFileSync(await file.path()).equals(readFileSync(join(FIXTURES, 'import/three-section-song.gp')))).toBe(true);
 });
 
 test('a refused microphone: allow it, then try again', async ({ page }) => {

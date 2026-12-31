@@ -1,7 +1,7 @@
 // What the Share window says about sharing a song with a band: one that can't be used yet says what to do first.
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, mock, test } from 'bun:test';
 import { bandWay } from '../src/components/share/ways.ts';
-import type { SongEntry } from '../src/library/library.ts';
+import { BrowserLibrary, savesBundles, type SongEntry } from '../src/library/library.ts';
 
 const DAY = 86_400_000;
 const entry = (over: Partial<SongEntry> = {}) =>
@@ -62,4 +62,16 @@ describe('sharing with a band', () => {
     expect(way(band, { far: true })).toBe('offline');
     expect(way(band, { shutOut: true, online: false })).toBe('shutOut');
   });
+});
+
+test('“As a file” is there in the browser version and in the desktop app', async () => {
+  mock.module('@tauri-apps/api/core', () => ({ isTauri: () => true, invoke: async () => {} }));
+  mock.module('@tauri-apps/api/event', () => ({ listen: async () => () => {} }));
+  const { TauriLibrary } = await import('../src/platform/tauri.ts');
+  const [browser, desktop] = [new BrowserLibrary(), new TauriLibrary()];
+  expect([savesBundles(browser), savesBundles(desktop)]).toEqual([true, true]);
+  // Each has a way of its own to write it, so asking for one of them hides it in the other.
+  expect(['saveBundle' in browser, 'shareBundle' in browser]).toEqual([true, false]);
+  expect(['saveBundle' in desktop, 'shareBundle' in desktop]).toEqual([false, true]);
+  expect(savesBundles({})).toBe(false);
 });

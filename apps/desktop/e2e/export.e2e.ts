@@ -30,6 +30,8 @@ const missing = (page: Page) =>
 async function save(page: Page, type: string): Promise<{ name: string; bytes: Buffer }> {
   const dialog = page.getByRole('dialog', { name: /^Share / });
   const button = dialog.getByRole('button', { name: type, exact: true });
+  // Which of the two it is can only be asked once the window is there.
+  await expect(dialog.getByRole('button', { name: 'MIDI', exact: true })).toBeVisible();
   if (await button.count()) await button.click();
   else {
     await dialog.getByRole('button', { name: 'More formats' }).click();

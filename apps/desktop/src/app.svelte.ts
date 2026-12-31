@@ -106,6 +106,7 @@ import {
   latestEntries,
   markOpened,
   prepare,
+  savesBundles,
   searchLibrary,
   sortEntries,
   STARTER_DEMO_ID,
@@ -2272,7 +2273,7 @@ export class App {
 
   /** Whether a song can be saved as one file here. */
   get canSaveBundle(): boolean {
-    return !!(this.library.saveBundle || this.library.shareBundle);
+    return savesBundles(this.library);
   }
 
   /** The takes and backing audio that can go into the file, with their sizes. */
