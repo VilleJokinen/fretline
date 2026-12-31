@@ -4,7 +4,7 @@ import { createRequire } from 'node:module';
 import { execSync } from 'node:child_process';
 import { copyFileSync, mkdirSync, readFileSync } from 'node:fs';
 import { cp, mkdir, rm } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { dirname, join, posix } from 'node:path';
 import { defineConfig, type Plugin } from 'vite';
 
 /**
@@ -191,9 +191,19 @@ export const __vitePreload = (load, files, importer) => {
         map: null,
       };
     },
-    generateBundle() {
-      if (!wrapped && !process.env.TAURI_ENV_PLATFORM)
-        this.error("Vite's preload helper has changed: retryableImports in vite.config.ts no longer finds it.");
+    generateBundle: {
+      // After Vite has put the lists in.
+      order: 'post',
+      handler(_options, bundle) {
+        if (process.env.TAURI_ENV_PLATFORM) return;
+        if (!wrapped) this.error("Vite's preload helper has changed: retryableImports in vite.config.ts no longer finds it.");
+        // A part that needs no other file has an empty list, not even itself.
+        for (const chunk of Object.values(bundle))
+          if (chunk.type === 'chunk')
+            chunk.code = chunk.code.replace(/import\(([`'"])\.\/([\w.-]+\.js)\1\),\s*\[\]/g, (call, _quote, file) =>
+              call.replace('[]', JSON.stringify([posix.join(posix.dirname(chunk.fileName), file)])),
+            );
+      },
     },
   };
 }

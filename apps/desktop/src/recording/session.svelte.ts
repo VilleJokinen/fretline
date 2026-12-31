@@ -1346,7 +1346,8 @@ export class RecordSession {
       }
       await new Promise((r) => setTimeout(r, 30));
       let input = this.transcribeInput(index, take, samples);
-      const lib = await loadable(() => import('./transcribe.ts'));
+      const lib = await this.part(() => import('./transcribe.ts'));
+      if (!lib) return;
       const act = await lib.takeActivations(input);
       if (id !== this.songId) return;
       // Checked against the tab even when the guide is off: a tuned-down guitar is worth knowing.
@@ -1416,6 +1417,17 @@ export class RecordSession {
     }
   }
 
+  /** A part of the app that is a file of its own. Null when it doesn't come, and `message` says so. */
+  private async part<T>(load: () => Promise<T>): Promise<T | null> {
+    try {
+      return await loadable(load);
+    } catch (e) {
+      console.error('failed to load a part of the recorder', e);
+      this.message = 'Couldn’t open that. Check your connection and try again.';
+      return null;
+    }
+  }
+
   async autoAlign(index: number, takeId: string): Promise<void> {
     const id = this.songId;
     const key = this.keyOf(index);
@@ -1440,7 +1452,8 @@ export class RecordSession {
         if (!bytes) throw new Error('its audio file is missing');
         samples = decodeWav(bytes).channels[0]!;
       }
-      const lib = await loadable(() => import('./autoAlign.ts'));
+      const lib = await this.part(() => import('./autoAlign.ts'));
+      if (!lib) return;
       // Let the panel show the message before the analysis takes the thread (about 0.6 s for 3 minutes).
       await new Promise((r) => setTimeout(r, 30));
       if (id !== this.songId) return;
@@ -1524,7 +1537,8 @@ export class RecordSession {
     const outputSamples: { contextTime: number; performanceTime: number }[] = [];
     let timer = 0;
     try {
-      const lib = await loadable(() => import('./calibrate.ts'));
+      const lib = await this.part(() => import('./calibrate.ts'));
+      if (!lib) return;
       this.message = `Testing the timing: playing ${lib.CLICK_COUNT} clicks… keep quiet.`;
       if (ctx.state !== 'running') await ctx.resume();
       const clock = await this.syncClocks();
