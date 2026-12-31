@@ -6,6 +6,7 @@
   import * as menus from '../menus/all.ts';
   import { clampPosition, hangFrom, isFocusable, step, tidy, typeahead, type MenuItem } from '../menus/menu.ts';
   import { MENU_ICONS } from '../menus/icons.ts';
+  import { focusAfterDialog } from '../platform/focus.ts';
   import { atBottomEdge } from '../platform/screen.ts';
   import type { ViewMode } from '../settings/settings.ts';
   import Menu from '../ui/Menu.svelte';
@@ -75,6 +76,12 @@
     });
   });
 
+  /** Back to its button, or on to the score when that went with the player it was in. */
+  function leave() {
+    menu.close();
+    focusAfterDialog();
+  }
+
   function activate(item: MenuItem) {
     if (!isFocusable(item)) return;
     if (item.kind === 'submenu') {
@@ -130,7 +137,7 @@
         e.preventDefault();
         e.stopPropagation();
         if (stack.length) back();
-        else menu.close();
+        else leave();
         return;
       case 'Tab':
         e.preventDefault();
@@ -176,7 +183,7 @@
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions: the menu role handles its own arrow keys. -->
   <Menu
     {label}
-    sheet={sheet && (() => menu.close())}
+    sheet={sheet && leave}
     bind:ref={root}
     class={sheet ? undefined : 'cm'}
     data-layer

@@ -106,7 +106,8 @@
   }
   /** Another link than the one that didn't work. */
   function another() {
-    text = asked = '';
+    // Nor is the old one waiting for the next time someone signs in.
+    text = asked = app.shared.pendingLink = '';
     fromLink = false;
     app.shared.error = null;
     app.shared.errorNeeds = null;

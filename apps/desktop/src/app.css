@@ -444,3 +444,10 @@ input[role='switch']:checked:disabled {
   color: var(--ink);
   font-size: 14px;
 }
+#coming button {
+  min-height: 44px;
+  margin-top: 14px;
+  padding: 0 18px;
+  background: var(--ink);
+  color: var(--page);
+}

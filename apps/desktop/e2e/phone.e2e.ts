@@ -139,6 +139,34 @@ for (const [name, open, sheet] of [
     await expect.poll(() => page.evaluate(() => document.activeElement?.tagName)).not.toBe('BODY');
   });
 
+test('as large as a tablet, an open sheet still keeps the keys, and they have a place when it goes', async ({ page }) => {
+  await song(page);
+  const tag = () => page.evaluate(() => document.activeElement?.tagName);
+  await page.locator('button.loop').tap();
+  await expect(page.locator('.pop')).toBeVisible();
+  await page.setViewportSize({ width: 768, height: 1024 });
+  await expect(page.locator('.topbar .modes')).toBeVisible();
+  for (let i = 0; i < 12; i++) {
+    await page.keyboard.press('Tab');
+    expect(await page.evaluate(() => !!document.activeElement!.closest('.pop') || document.activeElement === document.body)).toBe(true);
+  }
+  await expect(page.locator('.pop')).toBeVisible();
+  await page.goBack();
+  await expect(page.locator('.pop')).toHaveCount(0);
+  await expect.poll(tag).not.toBe('BODY');
+
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.getByRole('button', { name: /the part you play$/ }).tap();
+  await expect(page.getByRole('menu')).toBeVisible();
+  await expect.poll(() => layer(page)).toBe(2);
+  await page.setViewportSize({ width: 768, height: 1024 });
+  await expect(page.locator('.topbar .modes')).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole('menu')).toHaveCount(0);
+  await expect.poll(tag).not.toBe('BODY');
+  expect(await place(page)).toBe('song');
+});
+
 test('a long press on a bar or a song opens its menu, which stays when the finger lifts', async ({ page }) => {
   await song(page);
   const menu = page.getByRole('menu');
@@ -408,6 +436,50 @@ test.describe('an invite link', () => {
     await button(page, 'Use another link').tap();
     await expect(dialog(page).getByRole('textbox', { name: 'Invite link' })).toHaveValue('');
     expect((await dialog(page).boundingBox())!.height).toBe(812);
+  });
+
+  test('another link instead: the first one never comes back, and the new one waits for signing in', async ({ page }) => {
+    const rooms: string[] = [];
+    await page.route(`${SERVER}/**`, (route) => {
+      const at = new URL(route.request().url()).pathname;
+      if (at.endsWith('/join')) rooms.push(at.split('/')[3]![0]!);
+      return route.fulfill({
+        status: 403,
+        json: { error: 'This invite has expired or been used up.' },
+        headers: { 'Access-Control-Allow-Origin': '*' },
+      });
+    });
+    await page.goto(link());
+    await app(page, signedIn);
+    await button(page, 'Join').tap();
+    await button(page, 'Use another link').tap();
+    // Signing out and in again looks for a link that waits (shared.svelte.ts).
+    expect(await page.evaluate(() => (window as any).fretline.shared.pendingLink)).toBe('');
+    // The other link, and signing in as the next step.
+    await app(page, "a.account.status = 'signedOut';");
+    await dialog(page)
+      .getByRole('textbox', { name: 'Invite link' })
+      .fill(`https://example.com${link('').replace(/c{64}/, 'd'.repeat(64))}`);
+    await button(page, 'Join').tap();
+    await expect(dialog(page).getByRole('heading', { name: 'Sign in to join' })).toBeVisible();
+    await app(page, signedIn);
+    await expect.poll(() => rooms).toEqual(['c', 'd']);
+    await expect(dialog(page).getByRole('alert')).toBeVisible();
+    await button(page, 'Cancel').tap();
+    await expect(dialog(page)).toHaveCount(0);
+    // "Join with a link" starts empty.
+    await app(page, 'a.shared.joinOpen = true;');
+    await expect(dialog(page).getByRole('textbox', { name: 'Invite link' })).toHaveValue('');
+  });
+
+  test('says so when the app itself can’t be fetched, and Reload tries again', async ({ page }) => {
+    let broken = true;
+    await page.route(/assets\/index-.*\.js/, (route) => (broken ? route.abort() : route.continue()));
+    await page.goto(link());
+    await expect(page.locator('#coming')).toContainText('Couldn’t open that.');
+    broken = false;
+    await page.getByRole('button', { name: 'Reload' }).tap();
+    await expect(button(page, 'Join')).toBeVisible();
   });
 
   test('closed by the browser it goes one step back, and signing in later joins nothing', async ({ page }) => {

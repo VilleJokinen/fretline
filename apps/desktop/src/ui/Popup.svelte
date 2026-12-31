@@ -51,11 +51,21 @@
   }
 
   let free: (() => void) | undefined;
+  /** On another size of screen what is behind it can be new. */
+  function resized() {
+    hang();
+    void tick().then(() => {
+      if (!free || !node) return;
+      free();
+      free = alone(node);
+    });
+  }
   function close(back: boolean) {
     // Whoever closes it takes the opener away too.
     const button = opener;
     onclose();
     free?.();
+    free = undefined;
     if (back) button?.focus();
     // Its button went with the player it was in.
     focusAfterDialog();
@@ -96,7 +106,7 @@
   });
 </script>
 
-<svelte:window onresize={hang} />
+<svelte:window onresize={resized} />
 
 {#snippet content()}
   <div class="head">
