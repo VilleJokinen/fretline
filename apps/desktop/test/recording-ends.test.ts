@@ -826,6 +826,34 @@ describe('two things at once', () => {
     expect(t.takes()).toHaveLength(1);
   });
 
+  test('a take kept as it was heard is placed with the count-in before the bar it began at', async () => {
+    // Where the song begins, bar 1 or bar 4, and how much the input gave: all of it, or it fell silent in the count-in.
+    const kept = async (bar: number, heard: 'all' | number) => {
+      const t = setup();
+      t.app.seekBar(bar);
+      await t.start();
+      t.countIn();
+      t.play(1500);
+      t.atEnd((got) => {
+        if (heard === 'all') return { ...got, info: { ...got.info, stamps: null } };
+        const frames = heard * 48;
+        const stamps = (got.info.stamps as [number, number][]).filter(([f]) => f < frames);
+        return { info: { ...got.info, frames, stamps } as never, samples: got.samples.slice(0, frames * 4) };
+      });
+      await t.rec.finish();
+      expect(t.rec.message).toStartWith('The take was not saved');
+      return t.rec.unsaved!.take;
+    };
+    const near = (take: { startMs: number }, ms: number) => expect(Math.abs(take.startMs - ms)).toBeLessThan(80);
+    near(await kept(3, 'all'), 3 * BAR_MS - BAR_MS);
+    near(await kept(0, 'all'), -BAR_MS);
+    const short = await kept(3, 500);
+    near(short, 3 * BAR_MS - BAR_MS);
+    expect(short.durationMs).toBe(500);
+    // All of it was before the song: there it could not be seen in Tracks.
+    near(await kept(0, 500), 0);
+  });
+
   test('the input comes back: what became of the take can still be read, and a take that began meanwhile isn’t cut', async () => {
     const t = setup();
     await t.start();

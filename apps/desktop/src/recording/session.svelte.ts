@@ -61,7 +61,7 @@ import {
   type TakesFile,
 } from './takes.ts';
 import { deleteTake, downloadTake, ShareError, updateTake, uploadTake, type SharedSong } from '../shared/client.ts';
-import { AnchorEstimator, clockOffset, median, outputMap, type ClockSample, type RunMapping } from './timing.ts';
+import { AnchorEstimator, clockOffset, median, outputMap, songMsAtRecorderMs, type ClockSample, type RunMapping } from './timing.ts';
 import { detectOnsets } from './onsets.ts';
 import { decodeWav, encodeWav, f32FromBytes } from './wav.ts';
 import { PRODUCT_NAME } from '../product.ts';
@@ -1916,7 +1916,7 @@ export class RecordSession {
       else if (info.overruns > 0) notes.push(`${info.overruns} samples were lost, so its timing after the gap is off.`);
       this.message = notes.join(' ');
     } catch (e) {
-      if (got && !saved && !this.unsaved) this.keepRaw(run, got, e);
+      if (got && !saved && !this.unsaved) this.keepRaw(run, got, supposed, e);
       this.message = `${run.lost ? `${run.lost} ` : ''}The take was not saved: ${saveError(e)}${
         saved || !this.backend.spools
           ? ''
@@ -1937,19 +1937,22 @@ export class RecordSession {
     this.unsaved = { songId: run.songId, songTitle, key: run.key, take: { ...take, name: 'Take' }, samples, full: isFull(why) };
   }
 
-  /** What the recorder gave, when making a take of it failed: all of it, from where the song was to begin. */
-  private keepRaw(run: Run, got: { info: RecordingInfo; samples: ArrayBuffer }, why: unknown): void {
+  /** What the recorder gave, when making a take of it failed: all of it, the count-in too, about where it was heard. */
+  private keepRaw(run: Run, got: { info: RecordingInfo; samples: ArrayBuffer }, supposed: number | null, why: unknown): void {
     if (this.backend.spools || !got.samples.byteLength) return;
     const heard = f32FromBytes(got.samples);
     const samples = got.info.sampleRate === TAKE_RATE ? heard : resample(heard, got.info.sampleRate, TAKE_RATE);
+    const durationMs = Math.round((samples.length / TAKE_RATE) * 1000);
+    const startMs = songMsAtRecorderMs(got.info.beganAtMs, this.runMapping(run, supposed));
     const take: Take = {
       id: run.takeId,
       name: '',
       file: `${run.takeId}.wav`,
       createdAt: new Date().toISOString(),
-      startMs: run.playFromMs,
+      // One that ended before the song began could not be seen in Tracks.
+      startMs: startMs + durationMs > 0 ? Math.round(startMs * 100) / 100 : run.playFromMs,
       offsetMs: 0,
-      durationMs: Math.round((samples.length / TAKE_RATE) * 1000),
+      durationMs,
     };
     this.keepInMemory(run, take, samples, why);
   }
