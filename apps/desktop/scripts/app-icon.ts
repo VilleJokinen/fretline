@@ -26,6 +26,7 @@ export const SMALL: Record<number, readonly [number, number, number, number, num
   40: [8, 14, 16, 25, 27, 35, 7, 33],
   44: [9, 16, 18, 28, 30, 38, 7, 37],
   48: [10, 18, 20, 30, 32, 41, 8, 40],
+  50: [10, 18, 20, 31, 33, 43, 9, 41],
 };
 /** The mark without its tile, at 40 px: the pick fills the picture. */
 const MARK = [4, 12, 14, 25, 27, 37, 3.5, 36.5] as const;

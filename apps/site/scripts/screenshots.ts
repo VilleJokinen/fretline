@@ -6,16 +6,17 @@
  *   bun run site:screenshots store,phone  only the files whose path has one of these in it
  *
  * It builds the browser version of the branch you are on and opens it in fresh profiles with a fixed date, so your own songs
- * are not touched and two runs give the same pictures (but for a few pixels at the edge of a name in Focus). The songs, the people and the takes are made up; they and the way the
- * app is brought into each state are those of `bun run design:shots` (apps/desktop/scripts/design-shots/). The two people in
- * a song are two browsers on the local sync server of the end-to-end tests, which needs wrangler to be downloadable once.
+ * are not touched and two runs give the same pictures, but for a few pixels at the edge of a name in Focus. The songs, the
+ * people and the takes are made up; they and the way the app is brought into each state are those of `bun run design:shots`
+ * (apps/desktop/scripts/design-shots/). The two people in a song are two browsers on the local sync server of the end-to-end
+ * tests, which needs wrangler to be downloadable once.
  * Nothing is drawn on the page: only the clock stands still, so that a song that plays is caught on the same beat.
  */
 import type { Browser, BrowserContextOptions, Page } from 'playwright';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { startBand } from '../../desktop/scripts/design-shots/band.ts';
+import { startBand, type Pair } from '../../desktop/scripts/design-shots/band.ts';
 import { app, PHONE, player } from '../../desktop/scripts/design-shots/browser.ts';
 import { cleanUp, interrupted, onEnd } from '../../desktop/scripts/design-shots/cleanup.ts';
 import { start } from '../../desktop/scripts/design-shots/start.ts';
@@ -82,19 +83,23 @@ interface Picture {
   options?: BrowserContextOptions;
   /** With a bandmate in the song. They come one after another, on one server. */
   band?: boolean;
+  /** Where the bandmate is, if not in the bridge. */
+  place?: Pair['place'];
   page?: 'home';
   steps: (page: Page) => Promise<unknown>;
 }
+/** Where the tab is whole in every size of the picture, so that the bandmate's name is too. */
+const VERSE_2 = { bar: 12, string: 5 };
 const PICTURES: Picture[] = [
   { files: [`${SITE}/play.png`, `${README}/player.png`], band: true, steps: play },
-  { files: [`${SITE}/edit.png`], band: true, steps: edit },
+  { files: [`${SITE}/edit.png`], band: true, place: VERSE_2, steps: edit },
   { files: [`${SITE}/takes.png`], band: true, steps: takes },
   { files: [`${SITE}/practice.png`], steps: focused },
   { files: [`${README}/speed-trainer.png`], steps: trainer },
   { files: [`${SITE}/phone.png`], options: PHONE, steps: thumb },
   { files: [`${SITE}/phone-home.png`], options: PHONE, page: 'home', steps: quiet },
   { files: [`${STORE}/1-play.png`], options: WIDE, band: true, steps: play },
-  { files: [`${STORE}/2-edit.png`], options: WIDE, band: true, steps: edit },
+  { files: [`${STORE}/2-edit.png`], options: WIDE, band: true, place: VERSE_2, steps: edit },
   { files: [`${STORE}/3-tracks.png`], options: WIDE, band: true, steps: takes },
   { files: [`${STORE}/4-focus.png`], options: WIDE, steps: focused },
   { files: [`${STORE}/5-progress.png`], options: WIDE, steps: progress },
@@ -141,6 +146,7 @@ async function one(picture: Picture): Promise<void> {
         mate: ['Mika', '#e07bb5'],
         visit: { options: picture.options, takes: own },
         theirs,
+        place: picture.place,
       });
       try {
         await take(band.owner, picture);

@@ -28,6 +28,8 @@ export interface Pair {
   mate: [name: string, color: string];
   visit?: Visit;
   theirs?: PlayedTakes;
+  /** Where the bandmate is at work: the bar from 0, and the string. In the bridge if left out. */
+  place?: { bar: number; string: number };
 }
 
 export async function startBand(browser: Browser, url: string, pair?: Pair): Promise<Band> {
@@ -152,12 +154,12 @@ export async function startBand(browser: Browser, url: string, pair?: Pair): Pro
         await until(owner, 'a.rec.takesOf(1).length === 1', 15_000);
         await app(owner, 'await a.rec.choose(1, a.rec.takesOf(1)[0].id);');
       }
-      // At work in the bridge.
+      const place = pair.place ?? { bar: 15, string: 1 };
       await app(mate, "a.setMode('edit', 0);");
       await mate.waitForTimeout(800);
       await app(
         mate,
-        "a.editor.caret = { ...a.editor.caret, bar: 15, beat: 2, string: 1 }; a.runEdit({ kind: 'move', move: 'nextBeat' });",
+        `a.editor.caret = { ...a.editor.caret, bar: ${place.bar}, beat: 2, string: ${place.string} }; a.runEdit({ kind: 'move', move: 'nextBeat' });`,
       );
       await until(owner, 'a.shared.online.length === 2 && a.shared.members.length === 2', 10_000);
       await app(owner, 'a.dismissToast(); document.activeElement?.blur();');
