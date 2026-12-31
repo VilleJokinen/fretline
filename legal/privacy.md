@@ -61,7 +61,7 @@ We do not use your data for advertising, we do not sell it, we do not build prof
 
 ## 5. Problem reports and feedback
 
-The app keeps a short local log to help with problems. In Settings → Help → Report a problem it builds a plain-text report (app version, operating system, audio setup, recent errors). You can read and edit the whole report, then copy it or open an email to us with it. **Nothing is sent unless you send it yourself.** Audio device names can contain a person's name; you can remove it before sending. Once you send a report it is an email to support (section 4).
+The app keeps a short local log to help with problems. In Settings → About and updates → Report a problem it builds a plain-text report (app version, operating system, audio setup, recent errors). You can read and edit the whole report, then copy it or open an email to us with it. **Nothing is sent unless you send it yourself.** Audio device names can contain a person's name; you can remove it before sending. Once you send a report it is an email to support (section 4).
 
 **Send feedback**, in the same place, works the same way: the app shows the whole text (what you typed, a reply address if you give one, and the app's version and build), and you copy it or email it yourself.
 
