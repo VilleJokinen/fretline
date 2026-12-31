@@ -105,17 +105,15 @@ test('start a band: explain, sign in, Bands, invite; the bandmate joins from the
   await band.evaluate((url) => (window as any).fretline.updateSettings((s: any) => (s.sharing.server = url)), SYNC_URL);
   await band.goto(`/?invite${link.slice(link.indexOf('#'))}`);
   const join = band.locator('dialog[open]');
-  await expect(join.getByRole('heading', { name: 'Join Ville’s band' })).toBeVisible();
-  await expect(join.getByText(`Ville invited you to “${TITLE}”`)).toBeVisible();
+  await expect(join.getByRole('heading', { name: `Ville invited you to ${TITLE}` })).toBeVisible();
   await expect(join.getByText('works right here in your browser')).toBeVisible();
-  // No link to paste, no Join until signed in, and a name to give the band.
+  // No link to paste, a name to give the band, and signing in after Join: that joins by itself.
   await expect(join.getByRole('textbox', { name: 'Invite link' })).toHaveCount(0);
-  await expect(join.getByRole('button', { name: 'Join', exact: true })).toHaveCount(0);
   await join.getByLabel('Your name in the band').fill('Mikko');
   await shot(band, '4-bandmate-opens-link');
 
-  await signInHere(band, mail('mikko'));
   await join.getByRole('button', { name: 'Join', exact: true }).click();
+  await signInHere(band, mail('mikko'));
   await expect.poll(() => app(band, (a) => `${a.current?.title} ${a.shared.state}`), { timeout: 15_000 }).toBe(`${TITLE} online`);
   // The owner sees Mikko by name.
   await expect.poll(() => app(owner, (a) => a.shared.members.map((m: any) => m.name).sort())).toEqual(['Mikko', 'Ville']);
@@ -130,8 +128,8 @@ test('start a band: explain, sign in, Bands, invite; the bandmate joins from the
   const phoneJoin = phone.locator('dialog[open]');
   await expect(phoneJoin.getByText('Editing needs a tablet or a computer.')).toBeVisible();
   await phoneJoin.getByLabel('Your name in the band').fill('Sam');
-  await signInHere(phone, mail('sam'));
   await phoneJoin.getByRole('button', { name: 'Join', exact: true }).click();
+  await signInHere(phone, mail('sam'));
   await expect.poll(() => app(phone, (a) => `${a.current?.title} ${a.shared.state}`), { timeout: 15_000 }).toBe(`${TITLE} online`);
   const toast = phone.locator('.toast');
   await expect(toast).toContainText('Press play to hear the song');

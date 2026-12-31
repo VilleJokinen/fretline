@@ -35,9 +35,10 @@
     /**
      * `sheet` lies at the bottom edge, for a phone, and closes as Sheet does: a swipe down, its handle, a tap above it.
      * `tray` is one without a heading. `bare` is only the surface: the content brings its own heading and layout. `title`
-     * names those two.
+     * names those two. `full` covers a phone's screen, for what comes before anything else: a large heading, and the buttons
+     * under the content, each as wide as it.
      */
-    look?: 'window' | 'sheet' | 'tray' | 'bare';
+    look?: 'window' | 'sheet' | 'tray' | 'bare' | 'full';
     onclose: () => void;
     /** Beside the heading. */
     aside?: Snippet;
@@ -47,7 +48,7 @@
 
   const id = $props.id();
   const sheet = $derived(look === 'sheet' || look === 'tray');
-  const headed = $derived(look === 'window' || look === 'sheet');
+  const headed = $derived(look !== 'tray' && look !== 'bare');
   let dialog: HTMLDialogElement;
   let body: HTMLElement | undefined = $state();
   let textOnly = $state(false);
@@ -224,6 +225,49 @@
   .sheet .body {
     padding: 4px 16px max(14px, env(safe-area-inset-bottom));
     overflow-x: hidden;
+  }
+  .full {
+    width: 100vw;
+    height: 100vh;
+    height: 100dvh;
+    max-height: none;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    border-radius: 0;
+    background: var(--frame);
+    box-shadow: none;
+    overflow-y: auto;
+  }
+  .full > * {
+    width: 100%;
+    max-width: 480px;
+    margin: 0 auto;
+    padding-inline: 18px;
+  }
+  .full header {
+    padding-block: min(12vh, 96px) 12px;
+  }
+  .full h2 {
+    font-size: 26px;
+    letter-spacing: -0.015em;
+    line-height: 1.2;
+  }
+  .full .heading p {
+    margin-top: 6px;
+    font-size: 14px;
+  }
+  /* All of it scrolls, so that nothing is squeezed when the keyboard is up. */
+  .full .body {
+    flex: none;
+    overflow: visible;
+  }
+  .full footer {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    padding-block: 8px 24px;
+  }
+  .full footer :global(button) {
+    min-height: 50px;
+    font-size: 15px;
   }
   @media (pointer: coarse) {
     footer :global(button) {
