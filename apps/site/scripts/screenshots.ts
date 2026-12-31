@@ -131,4 +131,4 @@ await page.keyboard.press('ArrowRight');
 await shot(page, 'edit');
 
 await browser.close();
-await writeWebp(OUT);
+await writeWebp();
