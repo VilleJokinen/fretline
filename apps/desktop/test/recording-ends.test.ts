@@ -761,4 +761,35 @@ describe('two things at once', () => {
     await t.rec.finish();
     expect(t.takes()).toHaveLength(2);
   });
+
+  test('the browser asks for the microphone again as the input comes back: without an answer, Record gives up and says why', async () => {
+    const t = setup();
+    Object.assign(t.app, { inBrowser: true });
+    await t.rec.setOpen(true);
+    const { open } = t.backend;
+    let answer = () => {};
+    t.backend.open = async () => {
+      await new Promise<void>((done) => (answer = done));
+      return open();
+    };
+    t.fault({ kind: 'invalidated', message: '', atMs: 0 });
+    await Bun.sleep(350);
+    void t.rec.start();
+    expect(t.rec.status as string).toBe('starting');
+    await Bun.sleep(3200);
+    expect([t.rec.status as string, t.rec.message]).toEqual(['idle', t.rec.waitsFor]);
+    expect([t.capturing(), t.app.plays]).toEqual([false, 0]);
+    // Answered while Record waits: the take begins then.
+    const again = t.rec.start();
+    await Bun.sleep(50);
+    expect(t.rec.status as string).toBe('starting');
+    answer();
+    await again;
+    expect(t.rec.status as string).toBe('recording');
+    t.countIn();
+    t.play(1500);
+    await t.rec.finish();
+    oneTake(t, 1500);
+    await t.rec.setOpen(false);
+  }, 8000);
 });

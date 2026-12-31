@@ -204,6 +204,7 @@ Nothing that was played is ever dropped, however the take ends. `RecordSession.e
 
 - Pressed while the take starts or is being saved, Back to the start and Record do nothing. Play and Space do nothing while it starts: the take plays the song itself, with `App.playTake()`, which never pauses.
 - When the song that played doesn't stop within 3 seconds, the take isn't started, and the message says so.
+- A lost input that is being reopened is waited for, 3 seconds at most: the browser may be asking for the microphone. After that the take isn't started, and the message says what it waits for.
 - **A song that stands still.** `RecordSession.watch()` looks four times a second. A sleeping `AudioContext` is woken at once during the count-in. When the song hasn't moved 2 seconds after it should have, it is played once more; when that doesn't help, or it stands still for 2 seconds later on, the take ends, is saved, and the message says what happened.
 - **Recorded, but the song never moved.** Only a stop during the count-in (or in the first half second after it) means "there is no take". Later, all of it is kept, placed from where the song was to begin, and the message says to check where it begins. A punch-in like that is saved whole and does not take the place of the take that plays.
 - When a lost input comes back, "Reconnected to …" is added to the message about the take, so that both can be read.

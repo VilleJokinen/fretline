@@ -1595,8 +1595,14 @@ export class RecordSession {
       this.status = 'idle';
       return;
     }
-    // The input is being opened again (it was lost): not while a take is recorded from it.
-    await this.reopening;
+    // The input is being opened again (it was lost): not while a take is recorded from it. The browser may be asking for the
+    // microphone, and that question can stay unanswered.
+    const answered = this.reopening.then(() => true);
+    if (!(await Promise.race([answered, new Promise<false>((r) => setTimeout(r, 3000, false))]))) {
+      this.message = this.waitsFor;
+      this.status = 'idle';
+      return;
+    }
     const restore = { speed: app.speed };
     if (app.speed !== 1) app.setSpeed(1);
     app.suspendLoop(true);
