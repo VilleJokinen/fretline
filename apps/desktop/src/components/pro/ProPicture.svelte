@@ -2,6 +2,10 @@
 <script lang="ts">
   import type { ProFeature } from '../../account/pro.ts';
   import { partVar, type PartColor } from '../../theme/partColor.ts';
+  import Bass from '../../ui/icons/Bass.svelte';
+  import Drums from '../../ui/icons/Drums.svelte';
+  import Faders from '../../ui/icons/Faders.svelte';
+  import Guitar from '../../ui/icons/Guitar.svelte';
 
   let { feature }: { feature: ProFeature } = $props();
 
@@ -27,11 +31,12 @@
     }
     return d;
   }
+  /** Tracks are told apart by icon and name: colour is for the parts of a song. */
   const LANES = [
-    ['Guitar', 'blue', 20, 3],
-    ['Bass', 'green', 13, 40],
-    ['Drums', 'yellow', 19, 71],
-    ['Mix', '', 23, 17],
+    ['Guitar', Guitar, 20, 3],
+    ['Bass', Bass, 13, 40],
+    ['Drums', Drums, 19, 71],
+    ['Mix', Faders, 23, 17],
   ] as const;
   const STRINGS = [0, 1, 2, 3, 4, 5];
   /** String (0 is the top one) and fret, one on each beat. */
@@ -64,12 +69,12 @@
     <path class="wave quiet" d={wave(32, W, 179, 19, 47)} />
     <path class="head-edge" d="M361.5 20V218" /><path class="head" d="M361.5 20V218" />
   {:else if feature === 'wavExport'}
-    {#each LANES as [name, color, loud, seed], i (name)}
+    {#each LANES as [name, Icon, loud, seed], i (name)}
       {@const y = 18 + i * 51 + (name === 'Mix' ? 4 : 0)}
       <rect class="take" class:on={name === 'Mix'} x="26" {y} width="786" height="45" rx="9" />
-      {#if color}<rect style={paint(color)} x="26" {y} width="6" height="45" rx="3" />{/if}
-      <text class="lane" x="46" y={y + 28}>{name}</text>
-      <path class="wave" class:quiet={name !== 'Mix'} d={wave(124, 640, y + 22.5, loud * 0.85, seed)} />
+      <g class="icon-at" transform="translate(40 {y + 13})"><Icon size={19} /></g>
+      <text class="lane" x="69" y={y + 28}>{name}</text>
+      <path class="wave" class:quiet={name !== 'Mix'} d={wave(136, 640, y + 22.5, loud * 0.85, seed)} />
       <text class="ext" x="664" y={y + 28}>.wav</text>
     {/each}
   {:else if feature === 'transcription'}
@@ -157,6 +162,9 @@
     fill: var(--ink);
     font-size: 14px;
     font-weight: 600;
+  }
+  .icon-at {
+    color: var(--ink);
   }
   .ext {
     fill: var(--dim);
