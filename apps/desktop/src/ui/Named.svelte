@@ -1,4 +1,4 @@
-<!-- A choice bar, a number or another control with its name above it, as a Field has. The control is named by it: `aria-labelledby={id}`. -->
+<!-- A choice bar, a number or another control with its name above it, as a Field has. A choice bar is named by it: `labelledby={id}`. -->
 <script lang="ts">
   import type { Snippet } from 'svelte';
 

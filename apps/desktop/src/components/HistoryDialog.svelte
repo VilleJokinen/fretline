@@ -192,7 +192,7 @@
           <span class="about">
             {#if r.what}<span class="what">{r.what}</span>
             {:else if words[r.key] === undefined}<span class="shape" aria-hidden="true"></span>{/if}
-            {#if r.who || r.when || r.note}<span class="dim">{#if r.who}<span>{r.who}</span> · {/if}{[r.when, r.note].filter(Boolean).join(' · ')}</span>{/if}
+            {#if r.who || r.when || r.note}<span class="dim">{#if r.who}<span>{r.who}</span>{' · '}{/if}{[r.when, r.note].filter(Boolean).join(' · ')}</span>{/if}
           </span>
           {#if r.current}
             <span class="now">Current</span>

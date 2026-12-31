@@ -105,10 +105,10 @@
       {#if fromLink}
         <p>
           {#if app.smallScreen}
-            It's a song your band works on together: play it, hear everyone's takes and leave notes on bars. {SMALL_SCREEN_EDIT} Joining is free, and it
+            It’s a song your band works on together: play it, hear everyone’s takes and leave notes on bars. {SMALL_SCREEN_EDIT} Joining is free, and it
             works right here in your browser.
           {:else}
-            It's a song your band edits together: change the tab live, hear everyone's takes and practise your part. Joining is free, and it works right
+            It’s a song your band edits together: change the tab live, hear everyone’s takes and practise your part. Joining is free, and it works right
             here in your browser.
           {/if}
         </p>
@@ -120,7 +120,7 @@
       {#if !app.online}
         <p class="err" role="alert">You’re offline. Joining needs a connection: this goes on when you have one.</p>
       {:else if !signedIn}
-        <SignInForm {app} why="Sign in with your email to join. It's free, and it gets you back into the band's songs on any device." />
+        <SignInForm {app} why="Sign in with your email to join. It’s free, and it gets you back into the band’s songs on any device." />
       {/if}
       {#if trouble && app.online}
         <div class="trouble" role="alert">

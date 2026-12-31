@@ -14,8 +14,10 @@
   import Menu from '../Menu.svelte';
   import MenuItem from '../MenuItem.svelte';
   import MiniMap from '../MiniMap.svelte';
+  import Named from '../Named.svelte';
   import Notice from '../Notice.svelte';
   import NoticeLine from '../NoticeLine.svelte';
+  import NumberField from '../NumberField.svelte';
   import Panel from '../Panel.svelte';
   import Popup from '../Popup.svelte';
   import Select from '../Select.svelte';
@@ -80,6 +82,8 @@
   const ALL = Object.entries(FILES).map(([file, m]) => ({ name: file.replace(/.*\/|\.svelte$/g, ''), Icon: m.default }));
 
   let view = $state('page');
+  let kind = $state('guitar');
+  let speed = $state(120);
   let on = $state(true);
   let volume = $state(62);
   let pan = $state(0);
@@ -192,6 +196,19 @@
         ]}
       />
       <Switch bind:checked={on} aria-label="On" /><Switch aria-label="Off" /><Switch disabled aria-label="Can’t be used" /><Switch disabled checked aria-label="On, can’t be pressed" />
+    </div>
+    <div class="r">
+      <Named label="Instrument"
+        >{#snippet children(id)}<ChoiceBar
+            labelledby={id}
+            bind:value={kind}
+            options={[
+              { value: 'guitar', label: 'Guitar' },
+              { value: 'bass', label: 'Bass' },
+            ]}
+          />{/snippet}</Named
+      >
+      <Named label="Speed"><NumberField label="Speed" value={speed} unit="BPM" steps width={150} min={20} max={400} onchange={(n) => (speed = n)} /></Named>
     </div>
     <div class="r">
       <span style:width="190px"

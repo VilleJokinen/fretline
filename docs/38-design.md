@@ -138,6 +138,8 @@ All in `src/ui/`. A screen puts these together and adds only layout. If a screen
 | Checkbox | | Part of a form that ends in a button |
 | Slider | 4 px line, 16 px knob, number to its right | Volume, reverb, zoom. Double-click goes back to normal. |
 | Field, select | `frame` fill, `field` edge | Typing, long lists of choices |
+| Number field | A number between − and + | Speed, bars, semitones |
+| Name over a control | A field's name, over a choice bar or a number | So that they line up with the fields beside them |
 | Tag | Part colour, 18 high | Naming a song part inside text |
 | Flag | Part colour, 22 high at 112 % zoom, growing and shrinking with the score | Naming a song part on the tab |
 | Mini map | 16 high blocks | A song's shape in a list |

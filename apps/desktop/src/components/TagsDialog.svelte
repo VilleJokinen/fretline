@@ -16,7 +16,7 @@
 
   const chosen = $derived(parseTagInput(text));
   const has = (tag: string) => chosen.some((t) => t.toLowerCase() === tag.toLowerCase());
-  /** The tags of all songs, the most used first, with those this song has in their places so that a press can take them off. */
+  /** The tags of all songs, in their usual order. Those this song has stay in their places, so that a press takes them off. */
   const known = $derived(app.tags.map((t) => t.tag).slice(0, 24));
   function toggle(tag: string) {
     text = (has(tag) ? chosen.filter((t) => t.toLowerCase() !== tag.toLowerCase()) : [...chosen, tag]).join(', ');

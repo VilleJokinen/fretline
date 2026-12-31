@@ -149,7 +149,7 @@
 >
   <div class="content" bind:this={inside}>
     {#if song && step === 'form'}
-      <p>A harmony for {sourceName}, {range ? barText([bars.fromBar, bars.toBar]) : 'the whole song, as nothing is selected'}. This is an experiment.</p>
+      <p>A harmony for {sourceName}, {range ? barText([bars.fromBar, bars.toBar]) : 'the whole song: nothing is selected'}. An experiment.</p>
       <div class="row">
         <Named label="Interval">
           {#snippet children(id)}<ChoiceBar labelledby={id} options={PRESETS} bind:value={preset} />{/snippet}
@@ -173,7 +173,7 @@
           <p>The same distance all the way, whatever the key.</p>
         </div>
       {:else}
-        <p>Twin guitars mostly play a 3rd above. Whether it is major or minor follows the key.</p>
+        <p>Twin guitars mostly play a 3rd above, major or minor as the key has it.</p>
       {/if}
 
       <div>
@@ -237,7 +237,7 @@
         onclick={() => void go(false, true).catch(() => {})}>Refine with Claude</Button
       >
       {#if busyBars.length}
-        <Button disabled={busy || hasKeyProblem} onclick={() => void go(true, false)}>Use a new track instead</Button>
+        <Button disabled={busy || hasKeyProblem} onclick={() => void go(true, false)}>New track instead</Button>
         <Button kind="main" disabled={busy || hasKeyProblem} onclick={() => void go(false, false)}>Overwrite</Button>
       {:else}
         <Button kind="main" disabled={busy || hasKeyProblem} onclick={() => void go(false, false)}>Harmonize</Button>
@@ -294,13 +294,15 @@
   }
   .keys {
     display: grid;
-    gap: 6px;
+    grid-template-columns: repeat(auto-fit, minmax(236px, 1fr));
+    gap: 6px 18px;
   }
   .keys label {
     display: grid;
-    grid-template-columns: minmax(70px, 1fr) minmax(110px, 1.2fr) minmax(90px, 1.2fr);
+    grid-template-columns: 72px minmax(64px, 1fr) 84px;
     align-items: center;
-    gap: 12px;
+    gap: 8px;
+    line-height: 1.2;
   }
   .one label {
     grid-template-columns: minmax(110px, 1fr) minmax(90px, 1fr);
@@ -323,7 +325,7 @@
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(74px, 1fr));
     gap: 6px 8px;
-    max-height: 170px;
+    max-height: 126px;
     margin: 6px -4px 8px;
     padding: 0 4px 4px;
     overflow: auto;

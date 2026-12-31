@@ -74,10 +74,12 @@
   }
   form {
     display: flex;
+    flex-wrap: wrap;
     gap: 8px;
   }
+  /* On a very narrow phone the button goes below, so that the address can be read while it is typed. */
   form > :global(.field) {
-    flex: 1;
+    flex: 1 1 160px;
   }
   .fine,
   .err {
