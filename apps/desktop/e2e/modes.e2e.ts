@@ -177,7 +177,8 @@ test('M1: Solo track solos the edited track while editing, and ends with Edit', 
 test('M4: Edit keeps its own zoom and Page/Strip; Play gets its own back, and the heartbeat says which mode', async ({ page }) => {
   const errors = await open(page);
   const look = () => app(page, (a) => ({ zoom: a.zoom, view: a.view, scale: a.player.api.settings.display.scale }));
-  await app(page, (a) => (a.setView('highway'), a.setZoom(1.2)));
+  // The highway has no size: the tab's is set before it.
+  await app(page, (a) => (a.setZoom(1.2), a.setView('highway')));
   await editTrack(page, 'Bass');
   // From the highway, Edit starts on the page (the highway has no editor).
   expect(await look()).toEqual({ zoom: 1.2, view: 'page', scale: 1.2 });
