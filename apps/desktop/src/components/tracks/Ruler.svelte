@@ -166,7 +166,7 @@
   }
   @media (pointer: coarse) {
     .bar {
-      top: 27px;
+      top: 38px;
     }
     .parts,
     .part {
@@ -174,11 +174,10 @@
       line-height: 44px;
     }
     .number {
-      top: 55px;
+      top: 66px;
     }
     .numbers {
       top: 53px;
-      min-height: 0;
     }
   }
   .picked {

@@ -22,7 +22,7 @@ import type { NoteMark } from '../../views/noteTrack.ts';
 export const HEAD_W = 236;
 /** A finger needs higher buttons (app.css), so the ruler and the heads are higher too. */
 const touch = window.matchMedia('(pointer: coarse)').matches;
-export const RULER_H = touch ? 72 : 52;
+export const RULER_H = touch ? 97 : 52;
 const LANE_H = touch ? 104 : 92;
 const NOTES_H = touch ? 104 : 80;
 const TAKE_H = 58;

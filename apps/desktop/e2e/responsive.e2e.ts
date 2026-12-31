@@ -253,6 +253,42 @@ for (const size of SIZES) {
   });
 }
 
+/** Where in the song's time a control is, not how large it is made. */
+const BY_TIME = /^(small|clipped): Pick /;
+
+for (const [width, height] of [
+  [768, 1024],
+  [1024, 768],
+] as const)
+  test.describe(`a tablet, ${width}×${height}`, () => {
+    test.use({ viewport: { width, height }, hasTouch: true, isMobile: true });
+
+    test('everything in Edit, Tracks and Focus is large enough for a finger', async ({ page }) => {
+      await open(page);
+      await page.evaluate(() => (window as any).fretline.updateSettings((s: any) => (s.display.tabEditor = true)));
+      const found = async () => (await problems(page, true)).filter((p) => !BY_TIME.test(p));
+      const small = async (root: string) => (await problems(page, true, root)).filter((p) => p.startsWith('small'));
+      await page.evaluate(() => (window as any).fretline.setMode('edit', 0));
+      await expect(page.locator('.edit-toolbar')).toBeVisible({ timeout: 15_000 });
+      await page.evaluate(() => (window as any).fretline.openPanel('details'));
+      await expect(page.locator('.side .panel')).toBeVisible();
+      await slidIn(page);
+      expect(await found(), 'Edit').toEqual([]);
+      await page.evaluate(() => (window as any).fretline.setMode('tracks'));
+      await expect(page.locator('.bt')).toBeVisible({ timeout: 15_000 });
+      await expect(page.getByRole('button', { name: 'Move the playhead' })).toBeVisible();
+      expect(await found(), 'Tracks').toEqual([]);
+      // The dock's tiles are a row of their own under the player.
+      const at = async (l: string) => (await page.locator(l).first().boundingBox())!;
+      const [play, tile] = [await at('.transport .play'), await at(`.transport button:has-text("Count-in")`)];
+      if (width < 900) expect(tile.y).toBeGreaterThan(play.y + play.height - 1);
+      await page.evaluate(() => (window as any).fretline.setMode('play'));
+      await page.evaluate(() => (window as any).fretline.togglePracticeMode());
+      await expect(page.getByRole('button', { name: 'Leave focus' })).toBeVisible();
+      expect(await small('.app'), 'Focus').toEqual([]);
+    });
+  });
+
 test.describe('the map on a phone', () => {
   test.use({ viewport: { width: 320, height: 640 }, hasTouch: true, isMobile: true });
 

@@ -457,6 +457,11 @@
     flex: none;
     margin-left: 6px;
   }
+  @media (pointer: coarse) {
+    .keys {
+      --key-wide: 44px;
+    }
+  }
   .keys {
     display: flex;
     flex: none;
@@ -467,7 +472,7 @@
     align-items: center;
     justify-content: center;
     gap: 7px;
-    min-width: 34px;
+    min-width: var(--key-wide, 34px);
     height: 32px;
     padding: 0 8px;
     white-space: nowrap;

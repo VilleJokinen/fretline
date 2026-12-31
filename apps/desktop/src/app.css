@@ -353,6 +353,12 @@ input[role='switch']:checked::after {
 :root[data-still] input[role='switch']::after {
   transition: none;
 }
+/* 44 by 44 for a finger, however small it is drawn. */
+input[role='switch']::before {
+  content: '';
+  position: absolute;
+  inset: -12px -4px;
+}
 /* On, but it can't be pressed: still easy to read, like a button that is on. */
 input[role='switch']:checked:disabled {
   opacity: 0.8;
