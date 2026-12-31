@@ -15,6 +15,19 @@ pub fn is_tmp(path: &Path) -> bool {
         .is_some_and(|n| n.contains(TMP_MARKER))
 }
 
+/// Make a temp file with what `fill` writes, on the disk. One that fails (a full disk) is removed: it would take up the room
+/// that is missing.
+fn write_tmp(tmp: &Path, fill: impl FnOnce(&mut File) -> io::Result<()>) -> io::Result<()> {
+    let written = File::create(tmp).and_then(|mut f| {
+        fill(&mut f)?;
+        f.sync_all()
+    });
+    if written.is_err() {
+        let _ = fs::remove_file(tmp);
+    }
+    written
+}
+
 pub fn atomic_write(target: &Path, bytes: &[u8]) -> io::Result<()> {
     let dir = target
         .parent()
@@ -30,11 +43,7 @@ pub fn atomic_write(target: &Path, bytes: &[u8]) -> io::Result<()> {
         .unwrap_or(0)
         ^ std::process::id();
     let tmp = dir.join(format!("{name}{TMP_MARKER}{nonce:08x}"));
-    {
-        let mut f = File::create(&tmp)?;
-        f.write_all(bytes)?;
-        f.sync_all()?;
-    }
+    write_tmp(&tmp, |f| f.write_all(bytes))?;
     let mut last = None;
     for attempt in 0..5 {
         match fs::rename(&tmp, target) {
@@ -109,6 +118,27 @@ mod tests {
             .filter(|e| is_tmp(&e.path()))
             .count();
         assert_eq!(leftovers, 0);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_failed_write_leaves_no_temp_file() {
+        let dir = std::env::temp_dir().join(format!("fretline-failed-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        // The disk is full in the middle of it.
+        let tmp = dir.join("take.wav.tmp-1");
+        let full = write_tmp(&tmp, |f| {
+            f.write_all(b"half")?;
+            Err(io::Error::other("no space"))
+        });
+        assert_eq!(full.unwrap_err().to_string(), "no space");
+        assert_eq!(fs::read_dir(&dir).unwrap().count(), 0);
+        // It can't take the place of a folder.
+        let target = dir.join("folder");
+        fs::create_dir_all(target.join("in it")).unwrap();
+        assert!(atomic_write(&target, b"one").is_err());
+        assert_eq!(fs::read_dir(&dir).unwrap().count(), 1);
         fs::remove_dir_all(dir).unwrap();
     }
 

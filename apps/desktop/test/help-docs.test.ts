@@ -15,6 +15,7 @@ const source = norm(
     'recording/calibrate.ts',
     'recording/session.svelte.ts',
     ...['InputPart', 'TimingPart', 'InputCard'].map((part) => `components/tracks/${part}.svelte`),
+    'components/notices/TakeNotice.svelte',
   ]
     .map((f) => readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8'))
     .join('\n')

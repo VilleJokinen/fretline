@@ -44,7 +44,7 @@ enum Msg {
 /// Streams a recording to disk on its own thread, so a slow disk never holds up the input.
 pub struct SpoolWriter {
     tx: Option<Sender<Msg>>,
-    thread: Option<JoinHandle<()>>,
+    thread: Option<JoinHandle<bool>>,
 }
 
 impl SpoolWriter {
@@ -83,12 +83,12 @@ impl SpoolWriter {
         }
     }
 
-    /// Write what is queued and close the files.
-    pub fn finish(mut self) {
+    /// Write what is queued and close the files. Whether everything is on disk.
+    pub fn finish(mut self) -> bool {
         self.tx.take();
-        if let Some(t) = self.thread.take() {
-            let _ = t.join();
-        }
+        self.thread
+            .take()
+            .is_some_and(|t| t.join().unwrap_or(false))
     }
 }
 
@@ -101,8 +101,14 @@ impl Drop for SpoolWriter {
     }
 }
 
-fn write_loop(rx: Receiver<Msg>, mut samples: BufWriter<File>, mut stamps: BufWriter<File>) {
+/// Returns whether everything it was given is on disk.
+fn write_loop(
+    rx: Receiver<Msg>,
+    mut samples: BufWriter<File>,
+    mut stamps: BufWriter<File>,
+) -> bool {
     let mut failed = false;
+    let mut synced = true;
     let mut last_sync = Instant::now();
     let mut bytes = Vec::new();
     while let Ok(first) = rx.recv() {
@@ -124,7 +130,7 @@ fn write_loop(rx: Receiver<Msg>, mut samples: BufWriter<File>, mut stamps: BufWr
                 }),
             };
             if let Err(e) = r {
-                // A full disk: the take is still in memory, so only the crash copy is lost.
+                // A full disk: the take is still in memory, and `finish` says that the copy isn't whole.
                 crate::diag::log("warn", &format!("spool write failed: {e}"));
                 failed = true;
             }
@@ -133,19 +139,26 @@ fn write_loop(rx: Receiver<Msg>, mut samples: BufWriter<File>, mut stamps: BufWr
             continue;
         }
         // Into the OS on every batch (survives an app crash); onto the disk every few seconds
-        // (survives most power cuts) without an fsync per buffer.
+        // (survives most power cuts) without an fsync per buffer. What a flush couldn't write waits for the next one.
         let _ = samples.flush();
         let _ = stamps.flush();
         if last_sync.elapsed() >= Duration::from_secs(3) {
-            let _ = samples.get_ref().sync_data();
-            let _ = stamps.get_ref().sync_data();
+            synced &= samples.get_ref().sync_data().is_ok();
+            synced &= stamps.get_ref().sync_data().is_ok();
             last_sync = Instant::now();
         }
     }
-    let _ = samples.flush();
-    let _ = stamps.flush();
-    let _ = samples.get_ref().sync_data();
-    let _ = stamps.get_ref().sync_data();
+    let last = [
+        samples.flush(),
+        stamps.flush(),
+        samples.get_ref().sync_data(),
+        stamps.get_ref().sync_data(),
+    ];
+    if let Some(e) = last.iter().find_map(|r| r.as_ref().err()) {
+        crate::diag::log("warn", &format!("closing the spool failed: {e}"));
+        return false;
+    }
+    !failed && synced
 }
 
 #[derive(Serialize, Debug, Clone, PartialEq)]
@@ -269,7 +282,7 @@ mod tests {
         w.samples(&[0.5, -0.25]);
         w.stamp([2.0, 10.05]);
         w.samples(&[1.0]);
-        w.finish();
+        assert!(w.finish());
         write_meta(&root, "T1", r#"{"songId":"s"}"#).unwrap();
         let l = list(&root);
         assert_eq!(l.len(), 1);
@@ -286,6 +299,44 @@ mod tests {
         assert!(list(&root).is_empty());
         discard(&root, "T1").unwrap();
         let _ = fs::remove_dir_all(&root);
+    }
+
+    /// Files that can't be written stand in for a full disk.
+    #[test]
+    fn a_copy_that_is_not_whole_says_so() {
+        let root = tmp("full");
+        fs::create_dir_all(&root).unwrap();
+        let (good, bad) = (root.join("good"), root.join("bad"));
+        fs::write(&bad, b"").unwrap();
+        let written = |samples_ok: bool, stamps_ok: bool, frames: usize| {
+            let open = |ok: bool, name: &str| {
+                BufWriter::new(if ok {
+                    File::create(good.with_extension(name)).unwrap()
+                } else {
+                    File::open(&bad).unwrap()
+                })
+            };
+            let (tx, rx) = mpsc::channel();
+            tx.send(Msg::Stamps(vec![[0.0, 1.0]])).unwrap();
+            tx.send(Msg::Samples(vec![0.5; frames])).unwrap();
+            drop(tx);
+            write_loop(rx, open(samples_ok, "f32"), open(stamps_ok, "stamps"))
+        };
+        // Few enough to wait in the buffer until the end, and more than it holds.
+        for frames in [2, 48_000] {
+            assert!(written(true, true, frames));
+            assert!(!written(false, true, frames));
+            assert!(!written(true, false, frames));
+        }
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_folder_that_cannot_be_made_is_an_error() {
+        let root = tmp("nofolder");
+        fs::write(&root, b"").unwrap();
+        assert!(SpoolWriter::create(&root, "T3", 48_000).is_err());
+        let _ = fs::remove_file(&root);
     }
 
     #[test]

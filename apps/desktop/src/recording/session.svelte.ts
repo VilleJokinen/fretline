@@ -137,7 +137,7 @@ export interface LiveTake {
 
 export type RecordStatus = 'idle' | 'starting' | 'recording' | 'saving';
 
-/** A finished take the browser would not store: it is only in memory until saved, downloaded or discarded. */
+/** A finished take that couldn't be stored, and has no whole copy on disk: it is only in memory until saved or discarded. */
 export interface UnsavedTake {
   songId: string;
   songTitle: string;
@@ -1664,7 +1664,13 @@ export class RecordSession {
         what: 'demo',
         text: DEMO_CANT,
       };
-    if (this.unsaved) return { what: 'unsaved', text: 'Save, download or discard the take that is not saved yet first.' };
+    if (this.unsaved)
+      return {
+        what: 'unsaved',
+        text: app.inBrowser
+          ? 'Save, download or discard the take that is not saved yet first.'
+          : 'The last take is not saved yet. Save it again or discard it first.',
+      };
     if (app.soundFontFailed) return { what: 'sounds', text: app.soundsProblem.text };
     if (app.soundFontReady === false) return { what: 'busy', text: 'The sounds are still loading. Record again in a moment.' };
     if (this.armed < 0) return { what: 'track', text: 'This song has no track to record.' };
@@ -1898,10 +1904,11 @@ export class RecordSession {
   /**
    * Write where the take in progress belongs, and (once playback has run a little) how to place it,
    * next to its spool, so a crash leaves enough to recover it (docs/16#never-losing-a-take). `ended`: with what there is.
+   * Whether it is written.
    */
-  private async writeSpoolMeta(run: Run, ended = false, supposed = this.supposedStart(run), whole?: SpoolMeta['whole']): Promise<void> {
+  private async writeSpoolMeta(run: Run, ended = false, supposed = this.supposedStart(run), whole?: SpoolMeta['whole']): Promise<boolean> {
     const write = this.backend.spoolMeta;
-    if (!write) return;
+    if (!write) return false;
     run.metaAt = performance.now();
     // Its bars are only a guess, so a punch-in keeps all of it.
     const p = this.runPlacement(run, supposed === null ? run.punch : null);
@@ -1918,7 +1925,13 @@ export class RecordSession {
       ...(run.device ? { device: run.device } : {}),
       ...(supposed !== null || run.anchor.count >= (ended ? 1 : MIN_EVENTS) ? { mapping: this.runMapping(run, supposed) } : {}),
     };
-    await write.call(this.backend, run.takeId, JSON.stringify(meta)).catch((e) => console.warn('writing the spool placement failed', e));
+    try {
+      await write.call(this.backend, run.takeId, JSON.stringify(meta));
+      return true;
+    } catch (e) {
+      console.warn('writing the spool placement failed', e);
+      return false;
+    }
   }
 
   /** End the take that is being recorded, if there is one, and wait until it is stored. */
@@ -1950,6 +1963,8 @@ export class RecordSession {
     let saved = false;
     let kept = false;
     let got: { info: RecordingInfo; samples: ArrayBuffer } | null = null;
+    // What the message says about a copy on disk that brings the take back.
+    let onDisk = '';
     const supposed = this.supposedStart(run);
     try {
       const ended = this.backend.end();
@@ -1969,7 +1984,7 @@ export class RecordSession {
         return;
       }
       // If storing it fails, this is what it is recovered with.
-      await this.writeSpoolMeta(run, true, supposed);
+      let copied = (await this.writeSpoolMeta(run, true, supposed)) && info.spooled === true;
       const mapping = this.runMapping(run, supposed);
       const { raw, gaps, gapMs } = rawRecording(info, samples);
       const punch = supposed === null ? run.punch : null;
@@ -1988,7 +2003,8 @@ export class RecordSession {
         clip = splice({ samples: baseAudio, startMs: punch.base.startMs }, clip, punch.fromMs - offsetMs, punch.toMs - offsetMs, TAKE_RATE);
       const id = run.takeId;
       const startMs = Math.round(clip.startMs * 100) / 100;
-      if (Number.isFinite(keepTo)) await this.writeSpoolMeta(run, true, supposed, { startMs, frames: clip.samples.length });
+      if (Number.isFinite(keepTo))
+        copied = (await this.writeSpoolMeta(run, true, supposed, { startMs, frames: clip.samples.length })) && copied;
       const take: Take = {
         id,
         name: '', // Numbered when it is added to the song's takes.
@@ -2003,9 +2019,11 @@ export class RecordSession {
       if (info.overruns > 0) take.overruns = info.overruns;
       try {
         // One whose place is a guess doesn't take the place of the take that plays.
-        await this.keepTake(run.songId, run.key, take, clip.samples, supposed === null || !run.punch);
+        await this.keepTake(run.songId, run.key, take, clip.samples, supposed === null || !run.punch, copied);
       } catch (e) {
-        this.keepInMemory(run, take, clip.samples, e);
+        if (copied)
+          onDisk = ` Its audio is kept on disk, and ${PRODUCT_NAME} adds it back as a recovered take when you open Tracks or restart.`;
+        else this.keepInMemory(run, take, clip.samples, e);
         throw e;
       }
       saved = kept = true;
@@ -2029,12 +2047,10 @@ export class RecordSession {
       else if (info.overruns > 0) notes.push(`${info.overruns} samples were lost, so its timing after the gap is off.`);
       this.message = notes.join(' ');
     } catch (e) {
-      if (got && !saved && !this.unsaved) this.keepRaw(run, got, supposed, e);
-      this.message = `${run.lost ? `${run.lost} ` : ''}The take was not saved: ${saveError(e)}${
-        saved || !this.backend.spools
-          ? ''
-          : ` Its audio is kept on disk, and ${PRODUCT_NAME} adds it back as a recovered take when you open Tracks or restart.`
-      }`;
+      if (!got && (await this.hasCopy(run)))
+        onDisk = ` What reached the disk of it is kept, and ${PRODUCT_NAME} adds it back as a recovered take when you open Tracks or restart.`;
+      if (got && !saved && !onDisk && !this.unsaved) this.keepRaw(run, got, supposed, e);
+      this.message = `${run.lost ? `${run.lost} ` : ''}The take was not saved: ${saveError(e)}${onDisk}`;
     } finally {
       if (saved) void this.backend.spoolDiscard?.(run.takeId).catch(() => {});
       const closed = this.cleanup();
@@ -2043,16 +2059,21 @@ export class RecordSession {
     }
   }
 
-  /** A take that couldn't be stored. The desktop app has it on disk already (spool.rs); a browser has only this copy. */
+  /** Whether there is a copy on disk that this take can be recovered from, maybe not all of it. */
+  private async hasCopy(run: Run): Promise<boolean> {
+    const copies = (await this.backend.spools?.().catch(() => [])) ?? [];
+    return copies.some((c) => c.id === run.takeId && c.bytes > 0 && !!parseSpoolMeta(c.meta)?.mapping);
+  }
+
+  /** A take that couldn't be stored and has no whole copy on disk (spool.rs): this is all there is of it. */
   private keepInMemory(run: Run, take: Take, samples: Float32Array, why: unknown): void {
-    if (this.backend.spools) return;
     const songTitle = this.app.entries.find((s) => s.id === run.songId)?.title ?? 'Song';
     this.unsaved = { songId: run.songId, songTitle, key: run.key, take: { ...take, name: 'Take' }, samples, full: isFull(why) };
   }
 
   /** What the recorder gave, when making a take of it failed: all of it, the count-in too, about where it was heard. */
   private keepRaw(run: Run, got: { info: RecordingInfo; samples: ArrayBuffer }, supposed: number | null, why: unknown): void {
-    if (this.backend.spools || !got.samples.byteLength) return;
+    if (!got.samples.byteLength) return;
     const heard = f32FromBytes(got.samples);
     const samples = got.info.sampleRate === TAKE_RATE ? heard : resample(heard, got.info.sampleRate, TAKE_RATE);
     const durationMs = Math.round((samples.length / TAKE_RATE) * 1000);
@@ -2070,8 +2091,11 @@ export class RecordSession {
     this.keepInMemory(run, take, samples, why);
   }
 
-  /** Store a new take: its audio, then its entry in its own song's takes (the open song may be another). */
-  private async keepTake(songId: string, key: string, take: Take, samples: Float32Array, plays = true): Promise<void> {
+  /**
+   * Store a new take: its audio, then its entry in its own song's takes (the open song may be another). `copied`: all of it is
+   * on disk besides, so that one that can't be listed is recovered from there.
+   */
+  private async keepTake(songId: string, key: string, take: Take, samples: Float32Array, plays = true, copied = false): Promise<void> {
     // Its audio first: takes.json never names a file that isn't there. Not when the takes can't be read, so it could not be listed.
     await this.currentTakes(songId);
     await this.backend.write(songId, take.file, encodeWav({ sampleRate: TAKE_RATE, channels: [samples] }));
@@ -2086,8 +2110,9 @@ export class RecordSession {
         return addTake(now, key, take, plays);
       });
     } catch (e) {
-      if (!this.backend.spools && !listed) {
-        // Not listed and not stored: leave neither half behind.
+      if (!copied && !listed) {
+        // Not listed and not stored: leave neither half behind. The desktop's audio stays: with what the copy on disk has, it
+        // is there again should the app be ended.
         const without = (now: TakesFile): TakesFile => {
           const { file } = removeTake(now, key, take.id);
           return trackTakes(now, key).active === take.id ? setActive(file, key, before) : file;
@@ -2100,7 +2125,7 @@ export class RecordSession {
           if (findTake(stored, take.id)) await this.writeIndex(songId, without(stored));
           // The song can have been loaded again from that list.
           if (songId === this.songId) this.takes = without(this.takes);
-          await this.backend.delete(songId, take.file);
+          if (!this.backend.spools) await this.backend.delete(songId, take.file);
         }).catch(() => {});
       }
       throw e;
@@ -2125,7 +2150,7 @@ export class RecordSession {
     const u = this.unsaved;
     if (!u || this.status !== 'idle') return;
     if (!this.app.entries.some((s) => s.id === u.songId)) {
-      this.app.notify(`${u.songTitle} is no longer in the library. Download the take to keep it.`);
+      this.app.notify(`${u.songTitle} is no longer in the library. ${this.app.inBrowser ? 'Download' : 'Export'} the take to keep it.`);
       return;
     }
     this.status = 'saving';
@@ -2135,6 +2160,7 @@ export class RecordSession {
       const take = { ...u.take };
       await this.keepTake(u.songId, u.key, take, u.samples);
       this.unsaved = null;
+      void this.backend.spoolDiscard?.(take.id).catch(() => {});
       this.message = `${take.name} saved.`;
       this.app.notify(`${take.name} saved in ${u.songTitle}.`);
       if (u.songId === this.songId) await this.loadActive();
@@ -2151,12 +2177,36 @@ export class RecordSession {
     const u = this.unsaved;
     if (!u) return;
     const name = `${u.songTitle} take ${u.take.createdAt.slice(0, 19)}.wav`.replace(/[\\/:*?"<>|]/g, '-');
-    await this.backend.exportWrite('', name, encodeWav({ sampleRate: TAKE_RATE, channels: [u.samples] }));
+    const wav = () => encodeWav({ sampleRate: TAKE_RATE, channels: [u.samples] });
+    if (!this.backend.spools) return void (await this.backend.exportWrite('', name, wav()));
+    // The desktop asks where to: the disk that is full is no place for it.
+    try {
+      const parent = await this.backend.pickExportFolder(this.app.settings.recording.exportFolder);
+      if (!parent) return;
+      const dir = await this.backend.exportDir(u.songTitle, exportStamp(), parent);
+      await this.backend.exportWrite(dir, name, wav());
+      this.app.notify(`Exported to ${dir}.`);
+    } catch (e) {
+      this.app.notify(`The take was not exported: ${errText(e)}`);
+    }
   }
 
   discardUnsaved(): void {
+    const u = this.unsaved;
+    // Not while it is being saved again.
+    if (!u || this.status !== 'idle') return;
     this.unsaved = null;
     this.message = null;
+    if (this.backend.spools) void this.dropCopy(u);
+  }
+
+  /** What is on disk of a take that was discarded: part of a copy, or its audio without the list. */
+  private async dropCopy({ songId, take }: UnsavedTake): Promise<void> {
+    this.removed.add(take.id);
+    await this.backend.spoolDiscard?.(take.id).catch(() => {});
+    await this.inTurn(songId, async () => {
+      if (!findTake(await this.readTakes(songId), take.id)) await this.backend.delete(songId, take.file);
+    }).catch(() => {});
   }
 
   /** A song's takes.json, for a song that isn't the open one. */
@@ -2176,8 +2226,8 @@ export class RecordSession {
     const found: string[] = [];
     try {
       for (const e of await b.spools()) {
-        // Being recorded, or deleted: Undo may still want it.
-        if (e.id === this.run?.takeId || this.removed.has(e.id)) continue;
+        // Being recorded, all of it in memory still, or deleted: Undo may still want it.
+        if (e.id === this.run?.takeId || e.id === this.unsaved?.take.id || this.removed.has(e.id)) continue;
         const meta = parseSpoolMeta(e.meta);
         if (!meta?.mapping) {
           // Stopped before playback ran long enough to place it: there is nothing to put on the song.

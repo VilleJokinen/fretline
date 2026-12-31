@@ -152,6 +152,7 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 - Turning a phone with a menu open keeps it open, and Back closes it instead of leaving the song.
 - A held Enter that closes a window over Edit no longer opens and closes Details until you let go.
 - The zoom keys do nothing in the Highway, which has no size. They changed the size of the page without showing it.
+- Desktop app: a take is no longer lost when the disk is so full that not even its recovery copy fits. The app said that the audio was kept on disk when it wasn’t. Now the take waits with Save again, Export WAV and Discard, and closing the window or updating reminds you of it first.
 - Desktop app: a take that didn’t fit on a full disk is no longer lost when you open Tracks and then restart the app. Its recovery copy now stays until the song’s list of takes really is stored with the take in it.
 - Browser version: when you leave Tracks while the browser asks for the microphone and answer it later, a take you record meanwhile is no longer cut off and lost.
 - The microphone no longer stays on when you leave Tracks before the input is open, or while a take is starting or being saved with Save again. Back in Tracks, the input opens again and its level shows.

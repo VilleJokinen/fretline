@@ -146,6 +146,8 @@ pub struct RecordingInfo {
     /// one per input buffer, for the line fit in the UI.
     pub stamps: Vec<[f64; 2]>,
     pub began_at_ms: f64,
+    /// All of it is in the spool too. If not (a full disk), the UI has the only whole copy.
+    pub spooled: bool,
 }
 
 #[derive(Serialize, Clone, Debug, PartialEq)]
@@ -597,7 +599,7 @@ impl Recorder {
 
     /// Stop keeping samples. The samples wait in `take_samples`.
     pub fn end(&self) -> Result<RecordingInfo, String> {
-        let (info, samples, spool) = {
+        let (mut info, samples, spool) = {
             let guard = self.running.lock().map_err(|e| e.to_string())?;
             let r = guard.as_ref().ok_or("no input is open")?;
             let (tx, rx) = mpsc::channel();
@@ -606,9 +608,7 @@ impl Recorder {
                 .map_err(|_| "the input did not respond".to_string())?
         };
         // Everything on disk before the UI may discard the spool.
-        if let Some(w) = spool {
-            w.finish();
-        }
+        info.spooled = spool.is_some_and(|w| w.finish());
         *self.last.lock().map_err(|e| e.to_string())? = Some(samples);
         Ok(info)
     }
@@ -821,6 +821,7 @@ fn run_stream(
                     glitches: glitches.load(Ordering::Relaxed) - t.glitches_at_begin,
                     stamps: std::mem::take(&mut t.stamps),
                     began_at_ms: t.began_at_ms,
+                    spooled: false, // Known once the spool is closed.
                 };
                 let spool = t.spool.take();
                 let _ = reply.send((info, std::mem::take(&mut t.samples), spool));
