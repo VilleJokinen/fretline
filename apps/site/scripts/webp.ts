@@ -35,7 +35,10 @@ export async function writeWebp(): Promise<void> {
         [dataUrl, width, QUALITY] as const,
       );
       if (!out.startsWith('data:image/webp')) throw new Error('this Chromium cannot encode WebP');
-      writeFileSync(join(SHOTS_DIR, webpName(png, width === full ? undefined : width)), Buffer.from(out.slice(out.indexOf(',') + 1), 'base64'));
+      writeFileSync(
+        join(SHOTS_DIR, webpName(png, width === full ? undefined : width)),
+        Buffer.from(out.slice(out.indexOf(',') + 1), 'base64'),
+      );
       console.log(`wrote ${webpName(png, width === full ? undefined : width)}`);
     }
   }
