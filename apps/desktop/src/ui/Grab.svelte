@@ -33,7 +33,12 @@
     border-radius: 2px;
     background: var(--key2);
   }
+  /* Its ring goes around the bar, as the sheet's content cuts off the button's. */
   .grab:focus-visible {
-    outline-offset: -16px;
+    outline: none;
+  }
+  .grab:focus-visible::after {
+    outline: 2.5px solid var(--ink);
+    outline-offset: 3px;
   }
 </style>
