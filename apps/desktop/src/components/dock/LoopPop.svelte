@@ -29,8 +29,10 @@
   {/snippet}
   <div class="bars">
     <NumberField label="From bar" steps width={112} min={1} max={last + 1} value={range.firstBar + 1} onchange={(n) => from(n - 1)} />
-    <span class="dim">to bar</span>
-    <NumberField label="To bar" steps width={112} min={1} max={last + 1} value={range.lastBar + 1} onchange={(n) => to(n - 1)} />
+    <span class="bars">
+      <span class="dim">to bar</span>
+      <NumberField label="To bar" steps width={112} min={1} max={last + 1} value={range.lastBar + 1} onchange={(n) => to(n - 1)} />
+    </span>
   </div>
   <div class="ways">
     {#if tl && part >= 0}<Button size="small" onclick={() => app.loopSection(part, true)}>Whole {sectionLabel(tl, part)}</Button>{/if}
@@ -42,6 +44,7 @@
 <style>
   .bars {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 8px;
   }

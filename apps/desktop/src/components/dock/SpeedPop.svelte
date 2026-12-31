@@ -36,19 +36,21 @@
   />
   <div class="is">
     <NumberField label="Speed in per cent" unit="%" width={84} min={MIN} max={MAX} value={percent} onchange={(n) => app.setSpeed(n / 100)} />
-    <span class="dim">is</span>
-    {#if tempo}
-      <NumberField
-        label="Beats a minute"
-        unit="BPM"
-        width={92}
-        min={Math.ceil(tempo * SPEED_RANGE[0])}
-        max={Math.floor(tempo * SPEED_RANGE[1])}
-        value={Math.round(tempo * app.speed)}
-        onchange={(n) => app.setSpeed(percentFor(tempo, n) / 100)}
-        onstep={(by) => app.setSpeed(nextPercent(tempo, percent, by, MIN, MAX) / 100)}
-      />
-    {/if}
+    <span class="is">
+      <span class="dim">is</span>
+      {#if tempo}
+        <NumberField
+          label="Beats a minute"
+          unit="BPM"
+          width={92}
+          min={Math.ceil(tempo * SPEED_RANGE[0])}
+          max={Math.floor(tempo * SPEED_RANGE[1])}
+          value={Math.round(tempo * app.speed)}
+          onchange={(n) => app.setSpeed(percentFor(tempo, n) / 100)}
+          onstep={(by) => app.setSpeed(nextPercent(tempo, percent, by, MIN, MAX) / 100)}
+        />
+      {/if}
+    </span>
   </div>
 </Popup>
 
@@ -68,8 +70,12 @@
   }
   .is {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 8px;
+  }
+  .is :global(.number) {
+    flex: none;
   }
   .dim {
     color: var(--dim);

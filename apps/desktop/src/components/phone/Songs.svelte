@@ -12,7 +12,8 @@
 
 <PageTop title="All songs"><AddButton {app} /></PageTop>
 <Lazy when later load={notices} props={{ app }} />
-<div class="find">{@render search(app)}</div>
+<!-- Fewer words than on a wide screen, so that they fit in much larger text too. -->
+<div class="find" {@attach (node) => void (node.querySelector('input')!.placeholder = 'Song or #tag')}>{@render search(app)}</div>
 <AllSongs {app} />
 
 <style>

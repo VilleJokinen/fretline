@@ -64,7 +64,7 @@
     outline-offset: -4px;
   }
   /* Much larger text: two and two, each word beside its icon. */
-  @container (max-width: 15.5em) {
+  @container (max-width: 17.5em) {
     button {
       flex: 1 0 50%;
       flex-direction: row;

@@ -78,7 +78,7 @@
         <ChoiceBar label="Score view" options={VIEWS} value={app.view} onchange={(v) => app.setView(v)} />
         <!-- The highway has a size of its own. -->
         {#if app.view !== 'highway'}
-          <div class="zoom" role="group" aria-label="Zoom"><span>Zoom</span><ZoomButtons {app} /></div>
+          <div class="zoom" role="group" aria-label="Zoom"><span>Zoom</span><div class="sizes"><ZoomButtons {app} /></div></div>
         {/if}
         <div class="switch"><Switch checked={app.settings.display.fretboard} onchange={() => app.run('fretboard')}>Fretboard</Switch></div>
       {:else}
@@ -153,9 +153,13 @@
   .more > :global(.segmented) {
     display: flex;
   }
+  /* As wide as each other while they fit, else as their words, on as many lines as that takes. */
   .more > :global(.segmented button) {
-    flex: 1;
-    height: 44px;
+    flex: 1 0 auto;
+    min-width: calc(100% / 3);
+    height: auto;
+    min-height: 44px;
+    padding: 0 6px;
   }
   .zoom,
   .switch {
@@ -167,14 +171,24 @@
     font-size: 15px;
     font-weight: 600;
   }
+  .zoom {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
   .zoom > span {
     flex: 1;
   }
-  .zoom > :global(.box > button) {
+  .sizes {
+    display: flex;
+    gap: 6px;
+  }
+  .sizes > :global(.box > button) {
     display: grid;
     place-items: center;
-    width: 52px;
+    width: auto;
+    min-width: 52px;
     height: 44px;
+    white-space: nowrap;
   }
   .switch > :global(label) {
     flex: 1;

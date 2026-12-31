@@ -245,8 +245,39 @@
     .chips :global(.words > span) {
       white-space: normal;
     }
+    /* How long the take is stands beside play as well. */
+    .row.recording {
+      grid-template-columns: minmax(0, 1fr) auto auto;
+      column-gap: 4px;
+      padding: 0 6px;
+    }
+    .row.recording :global(.readout) {
+      margin: 0;
+    }
+    .row.recording :global(.play) {
+      width: 60px;
+      height: 60px;
+    }
+    .stop :global(.stop) {
+      padding: 0 8px;
+    }
+    .stop :global(.length) {
+      display: none;
+    }
   }
-  /* The same lying down: the map on a row of its own. */
+  /* The map keeps the room: the icon says loop, its colour which. */
+  @media (max-height: 500px) and (min-width: 480px) and (max-width: 739px) {
+    .row :global(.readout) {
+      display: none;
+    }
+    .chips :global(.chip) {
+      width: 96px;
+    }
+    .chips :global(.chip > .icon) {
+      display: none;
+    }
+  }
+  /* Much larger text lying down: the map on a row of its own. */
   @media (max-height: 500px) and (min-width: 480px) {
     @container (max-width: 34em) {
       .dock {
@@ -265,18 +296,6 @@
         flex: 1 1 auto;
         width: auto;
       }
-    }
-  }
-  /* The map keeps the room: the icon says loop, its colour which. */
-  @media (max-height: 500px) and (min-width: 480px) and (max-width: 739px) {
-    .row :global(.readout) {
-      display: none;
-    }
-    .chips :global(.chip) {
-      width: 96px;
-    }
-    .chips :global(.chip > .icon) {
-      display: none;
     }
   }
 </style>
