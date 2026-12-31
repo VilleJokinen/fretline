@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40">
+  <!-- Written by apps/desktop/scripts/app-icon.ts from apps/desktop/src-tauri/app-icon.svg. Change that. -->
+  <clipPath id="pick">
+    <path d="M37 20C37 22.39 34.61 24.57 31.03 27.16C24.71 31.53 18.33 35.7 12.76 36.5C6.99 37.3 4 32.33 4 20C4 7.67 6.99 2.7 12.76 3.5C18.33 4.3 24.71 8.47 31.03 12.84C34.61 15.43 37 17.61 37 20Z"/>
+  </clipPath>
+  <g clip-path="url(#pick)">
+    <rect x="4" width="8" height="40" fill="#8ec2e0"/>
+    <rect x="14" width="11" height="40" fill="#f28b6c"/>
+    <rect x="27" width="10" height="40" fill="#ecc65f"/>
+  </g>
+</svg>

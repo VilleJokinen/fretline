@@ -194,6 +194,12 @@ A side panel is 344 wide, 316 in Edit and Tracks. Only one at a time. A window n
 
 Phosphor (open licence): regular at rest, filled when on, bold under 16 px. 17 px in a button, 18 in a menu, 21 in a tile. Only the icons in use are bundled, as small components in `src/ui/icons/`, made by `scripts/icons.ts` from a list (`bun run icons`). Drums and bass are our own drawings in the same line width. In the editor a button shows the notation itself (a real quarter note, `5 7` with a slur) with its name under it.
 
+## The icon of the app
+
+A guitar pick lying on its side, which is also a play button, in the colours of verse, chorus and solo on a tile of `on-paint`. No letter and no name, so it survives a change of name. There is one drawing, `apps/desktop/src-tauri/app-icon.svg`; `bun run icons:app` makes every other file from it (`scripts/app-icon.ts`): the desktop icons, `public/icons`, both favicons, the touch icons and the mark. Under 64 px each size has edges of its own, on whole pixels, with gaps of at least one.
+
+The mark is the pick without its tile, 40 px in the navigation and on the website. That, and the three blocks and labels on the website's home page, are the only places outside a song that use the part colours. The mark looks the same in both themes.
+
 ## Motion
 
 Only motion that tells something: the beat box, the scroll, a panel that slides from the side it lives on (160 ms), a menu that appears (120 ms). Nothing bounces, pulses or loads in one by one. With reduced motion on, in the system or in Settings, panels and menus appear at once (`data-still` on the root element).

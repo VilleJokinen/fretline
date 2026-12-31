@@ -71,7 +71,7 @@ Open issues (not fixed here):
 - Moving from the MSI/NSIS install to the Store copy starts with an empty library; there is no import of the old data dir yet.
 - After an uninstall, Claude Code's config still points at the deleted server, and Claude Desktop keeps the extension; both then fail to start the server.
 - Settings → About and updates still shows the GitHub text and the "Look for updates when the app starts" switch in the Store copy.
-- The logos have no scale or target-size variants (no `resources.pri`), so the taskbar icon may sit on a coloured plate. Run the Windows App Certification Kit before the first upload.
+- The logos have no scale or target-size variants (no `resources.pri`), so the taskbar icon may sit on a plate. The plate has the colour of the icon's own tile (`BackgroundColor` in the manifest), so the two look like one larger tile. Run the Windows App Certification Kit before the first upload.
 - The NSIS and Store copies can't run at the same time (single-instance lock).
 
 ## Submitting to the Store

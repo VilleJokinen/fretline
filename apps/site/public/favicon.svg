@@ -1,12 +1,12 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
-  <rect width="1024" height="1024" rx="220" fill="#121417"/>
-  <g stroke="#9aa3ad" stroke-width="18" stroke-linecap="round">
-    <line x1="180" y1="300" x2="844" y2="300"/>
-    <line x1="180" y1="420" x2="844" y2="420"/>
-    <line x1="180" y1="540" x2="844" y2="540"/>
-    <line x1="180" y1="660" x2="844" y2="660"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16">
+  <!-- Written by apps/desktop/scripts/app-icon.ts from apps/desktop/src-tauri/app-icon.svg. Change that. -->
+  <clipPath id="pick">
+    <path d="M14 8C14 8.87 13.13 9.66 11.83 10.6C9.53 12.19 7.21 13.71 5.19 14C3.09 14.29 2 12.48 2 8C2 3.52 3.09 1.71 5.19 2C7.21 2.29 9.53 3.81 11.83 5.4C13.13 6.34 14 7.13 14 8Z"/>
+  </clipPath>
+  <rect width="16" height="16" rx="3.69" fill="#17181a"/>
+  <g clip-path="url(#pick)">
+    <rect x="2" width="3" height="16" fill="#8ec2e0"/>
+    <rect x="6" width="4" height="16" fill="#f28b6c"/>
+    <rect x="11" width="3" height="16" fill="#ecc65f"/>
   </g>
-  <line x1="420" y1="210" x2="420" y2="750" stroke="#e69f00" stroke-width="44" stroke-linecap="round"/>
-  <circle cx="610" cy="420" r="62" fill="#56b4e9"/>
-  <circle cx="300" cy="660" r="62" fill="#e69f00"/>
 </svg>
