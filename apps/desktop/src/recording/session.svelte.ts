@@ -43,6 +43,7 @@ import {
   activeTake,
   addTake,
   emptyTakes,
+  findTake,
   mergeRemoteTakes,
   newTakeId,
   nextTakeName,
@@ -1006,9 +1007,7 @@ export class RecordSession {
   /** A take's WAV file, for copying it to the backing clips. */
   async takeWav(takeId: string): Promise<Uint8Array | null> {
     const songId = this.songId;
-    const t = Object.values(this.takes.tracks)
-      .flatMap((tt) => tt.takes)
-      .find((x) => x.id === takeId);
+    const t = findTake(this.takes, takeId);
     if (!songId || !t) return null;
     return (await this.backend.read(songId, t.file)) ?? null;
   }
@@ -1129,6 +1128,8 @@ export class RecordSession {
   private async purge(gone: DeletedTake): Promise<void> {
     if (!this.deleted.delete(gone)) return;
     await this.backend.delete(gone.songId, gone.take.file).catch((e) => console.error('deleting take audio failed', e));
+    // One that was never stored has its recovery copy still.
+    await this.backend.spoolDiscard?.(gone.take.id).catch(() => {});
   }
 
   /** The app is closing: delete what is still waiting for Undo. */
@@ -2060,7 +2061,8 @@ export class RecordSession {
     const found: string[] = [];
     try {
       for (const e of await b.spools()) {
-        if (e.id === this.run?.takeId) continue;
+        // Being recorded, or deleted with its Undo still there.
+        if (e.id === this.run?.takeId || [...this.deleted].some((d) => d.take.id === e.id)) continue;
         const meta = parseSpoolMeta(e.meta);
         if (!meta?.mapping) {
           // Stopped before playback ran long enough to place it: there is nothing to put on the song.
@@ -2068,10 +2070,10 @@ export class RecordSession {
           continue;
         }
         try {
-          const file = await this.currentTakes(meta.songId);
-          const exists = Object.values(file.tracks).some((tt) => tt.takes.some((t) => t.id === meta.takeId));
-          if (!exists) {
-            const take = await this.recoverOne(meta, await b.spoolRead(e.id));
+          // What counts is the stored list: a take whose list couldn't be written is only in the one in memory.
+          const stored = await this.inTurn(meta.songId, () => this.readTakes(meta.songId));
+          if (!findTake(stored, meta.takeId)) {
+            const take = (await this.storeListed(meta)) ?? (await this.recoverOne(meta, await b.spoolRead(e.id)));
             if (take) {
               const title = this.app.entries.find((x) => x.id === meta.songId)?.title;
               found.push(`${take.name}${title && meta.songId !== this.songId ? ` in “${title}”` : ''}`);
@@ -2079,9 +2081,10 @@ export class RecordSession {
           }
           await b.spoolDiscard(e.id);
         } catch (err) {
-          // The song is in the trash or unreadable: try again next time, for a while.
+          // The song is unreadable or the disk is full: try again next time. For a while, when the song is in the trash.
           console.warn('recovering a take failed', err);
-          if (e.ageSecs > SPOOL_KEEP_SECS) await b.spoolDiscard(e.id).catch(() => {});
+          if (e.ageSecs > SPOOL_KEEP_SECS && !this.app.entries.some((x) => x.id === meta.songId))
+            await b.spoolDiscard(e.id).catch(() => {});
         }
       }
     } catch (err) {
@@ -2091,6 +2094,18 @@ export class RecordSession {
     }
     if (!found.length) return null;
     return `Recovered a take that wasn’t saved last time: ${found.join(', ')}. Pick it in Tracks to hear it.`;
+  }
+
+  /** A take that is in the list in memory, with its audio written: store that list. Null when it isn't there. */
+  private async storeListed(meta: SpoolMeta): Promise<Take | null> {
+    if (!findTake(await this.currentTakes(meta.songId), meta.takeId)) return null;
+    let take: Take | undefined;
+    await this.changeTakes(meta.songId, (now) => {
+      take = findTake(now, meta.takeId);
+      return now;
+    });
+    if (take) await this.loadActive();
+    return take ?? null;
   }
 
   private async recoverOne(meta: SpoolMeta, buf: ArrayBuffer): Promise<Take | null> {

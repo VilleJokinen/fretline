@@ -152,6 +152,7 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 - Turning a phone with a menu open keeps it open, and Back closes it instead of leaving the song.
 - A held Enter that closes a window over Edit no longer opens and closes Details until you let go.
 - The zoom keys do nothing in the Highway, which has no size. They changed the size of the page without showing it.
+- Desktop app: a take that didn’t fit on a full disk is no longer lost when you open Tracks and then restart the app. Its recovery copy now stays until the song’s list of takes really is stored with the take in it.
 - Record no longer hangs on “Starting” when a lost input comes back and the browser asks for the microphone again. Without an answer it stops after 3 seconds and says what it waits for.
 - One of your own songs that is loaded twice in quick succession keeps its list of takes, also when a take is added, renamed or recovered just then. The change could undo itself, or take the place of the whole list.
 - Browser version: when a take can’t be stored and another take is renamed or chosen at that moment, the list no longer names the new take without its audio. It waits under Save again, as always.
