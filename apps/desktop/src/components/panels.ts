@@ -1,4 +1,5 @@
 // Menus, panels and strips the first screen doesn't show, in one file of their own (onDemand.ts).
+export { default as BandButtons } from './home/BandButtons.svelte';
 export { default as BandPage } from './home/BandPage.svelte';
 export { default as ContextMenu } from './ContextMenu.svelte';
 export { default as DockPops } from './dock/DockPops.svelte';

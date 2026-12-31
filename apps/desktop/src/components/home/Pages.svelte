@@ -6,9 +6,8 @@
   import type { App } from '../../app.svelte.ts';
   import { contextMenu } from '../../menus/trigger.ts';
   import Lazy from '../Lazy.svelte';
-  import { bandPage, notices, settingsPage } from '../onDemand.ts';
+  import { bandButtons, bandPage, notices, settingsPage } from '../onDemand.ts';
   import AllSongs, { search } from './AllSongs.svelte';
-  import BandButtons from './BandButtons.svelte';
   import Home from './Home.svelte';
   import PageHead from './PageHead.svelte';
   import { PLACES } from './places.ts';
@@ -26,7 +25,7 @@
 
 {#snippet none()}{/snippet}
 {#snippet find()}{@render search(app)}{/snippet}
-{#snippet band()}{#if app.band}<BandButtons {app} band={app.band} onadd={() => (asked = 'add')} />{/if}{/snippet}
+{#snippet band()}{#if app.band}<Lazy when soon load={bandButtons} props={{ app, band: app.band, onadd: () => (asked = 'add') }} />{/if}{/snippet}
 
 <div class="pages">
   <SideNav {app} />

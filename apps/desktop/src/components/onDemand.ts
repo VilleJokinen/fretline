@@ -25,6 +25,7 @@ export const saveState = () => panels().then((m) => ({ default: m.SaveState }));
 export const editToolbar = () => panels().then((m) => ({ default: m.EditToolbar }));
 export const editHint = () => panels().then((m) => ({ default: m.EditHint }));
 export const notices = () => panels().then((m) => ({ default: m.Notices }));
+export const bandButtons = () => panels().then((m) => ({ default: m.BandButtons }));
 export const bandPage = () => panels().then((m) => ({ default: m.BandPage }));
 
 /** What a phone has of its own (phone/): only a phone fetches it. */
