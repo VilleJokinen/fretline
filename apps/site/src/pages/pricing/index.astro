@@ -1,9 +1,17 @@
 ---
 import Base from '../../layouts/Base.astro';
+import Icon from '../../components/Icon.astro';
 import { LAUNCH_OFFER, LINKS, PLANS, PRICES, PRODUCT_NAME, price } from '../../site.config.ts';
 
 const proNow = LAUNCH_OFFER ? PRICES.proLaunch : PRICES.pro;
-const buy: Record<string, string> = { pro: LINKS.buyPro, bands: LINKS.buyBands };
+const plans = PLANS.map((plan) => ({
+  ...plan,
+  ...{
+    free: { amount: 0, terms: 'Forever.', buy: '' },
+    pro: { amount: proNow, terms: LAUNCH_OFFER ? `Once. Launch price, later ${price(PRICES.pro)}.` : 'Once.', buy: LINKS.buyPro },
+    bands: { amount: PRICES.bandsYearly, terms: `A year, or ${price(PRICES.bandsMonthly)} a month.`, buy: LINKS.buyBands },
+  }[plan.id],
+}));
 ---
 
 <Base
@@ -13,198 +21,199 @@ const buy: Record<string, string> = { pro: LINKS.buyPro, bands: LINKS.buyBands }
 >
   <div class="wrap">
     <header class="head">
-      <h1>Pricing</h1>
-      <p class="lead">Start free. Pay once for Pro, or get Bands when you want to work on songs together.</p>
+      <h1>
+        <span class="break">Free to write and practise.</span> <span class="break">Pay once to record.</span>
+      </h1>
+      <p class="lead">Looping and slowing down are free in every plan, and no plan locks your songs.</p>
     </header>
 
     <ul class="plans">
-      {PLANS.map((plan) => (
+      {plans.map((plan) => (
         <li class:list={['card', 'plan', plan.id]} aria-labelledby={`plan-${plan.id}`}>
           <h2 id={`plan-${plan.id}`}>{plan.name}</h2>
-          <p class="price">
-            {plan.id === 'free' && (
-              <>
-                <span class="amount">{price(0)}</span> <span class="per">forever</span>
-              </>
-            )}
-            {plan.id === 'pro' && (
-              <>
-                {LAUNCH_OFFER && (
-                  <del class="was">
-                    <span class="visually-hidden">Normally </span>
-                    {price(PRICES.pro)}
-                  </del>
-                )}{' '}
-                <span class="amount">{price(proNow)}</span> <span class="per">once</span>
-                {LAUNCH_OFFER && <span class="badge">Launch price</span>}
-              </>
-            )}
-            {plan.id === 'bands' && (
-              <>
-                <span class="amount">{price(PRICES.bandsYearly)}</span> <span class="per">a year</span>
-                <span class="alt">or {price(PRICES.bandsMonthly)} a month</span>
-              </>
-            )}
+          <p class="amount">{price(plan.amount)}</p>
+          <p class="terms">
+            <span>{plan.terms}</span> <span>{plan.blurb}</span>
           </p>
-          <p class="blurb">{plan.blurb}</p>
-          <ul class="features">
+          {plan.id === 'free' ? (
+            <a class="btn big" href="/download/">
+              Download free
+            </a>
+          ) : plan.buy ? (
+            <a class="btn big" href={plan.buy}>
+              Get {plan.name}
+            </a>
+          ) : (
+            <span class="btn big soon" aria-disabled="true">
+              Coming soon
+            </span>
+          )}
+          <ul>
             {plan.features.map((f) => (
-              <li>{f}</li>
+              <li>
+                <Icon name="check" size={16} />
+                <span>{f}</span>
+              </li>
             ))}
           </ul>
-          <div class="buy">
-            {plan.id === 'free' ? (
-              <a class="btn" href="/download/">
-                Download free
-              </a>
-            ) : buy[plan.id] ? (
-              <a class:list={['btn', { primary: plan.id === 'pro' }]} href={buy[plan.id]}>
-                Get {plan.name}
-              </a>
-            ) : (
-              <span class="btn" aria-disabled="true">
-                Coming soon
-              </span>
-            )}
-          </div>
         </li>
       ))}
     </ul>
 
     <p class="compare">
-      <a href="/pricing/compare/">Compare every feature, plan by plan →</a>
+      <a href="/pricing/compare/">Compare every feature, plan by plan</a>
     </p>
-    <section class="promise card" aria-labelledby="promise">
-      <h2 id="promise">Your songs are never locked behind a plan</h2>
-      <p>
-        Every song you write, import or record stays yours on every plan. If a payment lapses, a subscription ends or our servers go away,
-        you can still open, play and edit your own songs, and export every song as a Guitar Pro or MIDI file. Exporting happens on your
-        computer, without an account or our servers. Only the paid features switch off, such as WAV export of the mix.
-      </p>
-    </section>
+    <div class="more">
+      <section aria-labelledby="promise">
+        <h2 id="promise">Your songs are never locked behind a plan</h2>
+        <p>
+          Every song you write, import or record stays yours on every plan. If a payment lapses, a subscription ends or our servers go away,
+          you can still open, play and edit your own songs, and export every song as a Guitar Pro or MIDI file. Exporting happens on your
+          computer, without an account or our servers. Only the paid features switch off, such as WAV export of the mix.
+        </p>
+      </section>
 
-    <section class="faq narrow" aria-labelledby="questions">
-      <h2 id="questions">Questions</h2>
-      <h3>Do I need an account?</h3>
-      <p>Not for Free. Pro and Bands need a free account, signed in with a code sent to your email. No password to remember.</p>
-      <h3>Does Pro work offline?</h3>
-      <p>Yes. After you sign in once, Pro keeps working without a network connection.</p>
-      <h3>Who needs to pay for Bands?</h3>
-      <p>
-        One person. A Bands subscription covers everyone in the band. Pay {price(PRICES.bandsYearly)} a year, or{' '}
-        {price(PRICES.bandsMonthly)} a month if you’d rather not commit.
-      </p>
-      <h3>Can I get a refund?</h3>
-      <p>
-        See the <a href="/legal/refunds/">refund policy</a>.
-      </p>
-    </section>
+      <section aria-labelledby="questions">
+        <h2 id="questions">Questions</h2>
+        <h3>Do I need an account?</h3>
+        <p>Not for Free. Pro and Bands need a free account, signed in with a code sent to your email. No password to remember.</p>
+        <h3>Does Pro work offline?</h3>
+        <p>Yes. After you sign in once, Pro keeps working without a network connection.</p>
+        <h3>Who needs to pay for Bands?</h3>
+        <p>
+          One person. A Bands subscription covers everyone in the band. Pay {price(PRICES.bandsYearly)} a year, or{' '}
+          {price(PRICES.bandsMonthly)} a month if you’d rather not commit.
+        </p>
+        <h3>Can I get a refund?</h3>
+        <p>
+          See the <a href="/legal/refunds/">refund policy</a>.
+        </p>
+      </section>
+    </div>
   </div>
 </Base>
 
 <style>
-  .compare {
-    margin-top: 1.5rem;
-    text-align: center;
+  h1 {
+    font-size: min(clamp(2.35rem, 1.2rem + 3.9vw, 4.25rem), 15vw);
+    max-width: 68rem;
   }
-  .head {
-    padding-top: clamp(2rem, 5vw, 3.5rem);
+  .lead {
+    max-width: 52rem;
+  }
+  .break {
+    display: block;
   }
   .plans {
     list-style: none;
-    margin: 2rem 0 0;
+    margin: clamp(1.75rem, 3vw, 2.75rem) 0 0;
     padding: 0;
     display: grid;
-    gap: 1.25rem;
-    grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr));
-    align-items: stretch;
+    gap: 0.625rem;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    /* Name, price, terms, button, list: the same rows in all three. */
+    grid-template-rows: repeat(3, auto) auto 1fr;
   }
   .plan {
-    display: flex;
-    flex-direction: column;
+    display: grid;
+    grid-row: span 5;
+    grid-template-rows: subgrid;
+    row-gap: 0;
+    align-content: start;
+    padding: 1.75rem min(1.75rem, 7.5vw) 1.875rem;
+  }
+  @media (max-width: 58rem) {
+    .plans {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: none;
+    }
+    .plan {
+      grid-row: auto;
+      grid-template-rows: none;
+    }
+  }
+  /* The one card in ink holds the page's main button. */
+  .pro {
+    background: var(--ink);
+    color: var(--on-ink);
+    --dim: var(--dim-on-ink);
+    --ring: var(--on-ink);
+  }
+  .pro .btn,
+  .pro .btn:hover {
+    background: var(--on-ink);
+    color: var(--ink);
+  }
+  /* Not a button yet, but words to read: at full strength, without a fill that says "press". */
+  .plan .soon,
+  .plan .soon:hover {
+    background: color-mix(in oklab, currentcolor 14%, transparent);
+    color: var(--dim);
+    opacity: 1;
   }
   .plan h2 {
     margin: 0;
-    font-size: 1.4rem;
-  }
-  .plan.pro {
-    border-color: var(--accent);
-    box-shadow: 0 0 0 1px var(--accent);
-  }
-  .price {
-    margin: 0.75rem 0 0.25rem;
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: 0.4rem;
+    font-size: 1.375rem;
+    letter-spacing: 0;
+    line-height: 1.5;
   }
   .amount {
-    font-size: 2.4rem;
-    font-weight: 700;
-    letter-spacing: -0.02em;
+    margin: 1.125rem 0 0.375rem;
+    font-size: 3.75rem;
+    font-weight: 800;
+    letter-spacing: -0.03em;
+    line-height: 1;
   }
-  .per,
-  .alt,
-  .was {
-    color: var(--text-dim);
+  .terms {
+    margin: 0;
+    font-size: 0.96875rem;
+    color: var(--dim);
   }
-  .alt {
-    flex-basis: 100%;
-    font-size: 0.95rem;
+  .terms span {
+    display: block;
   }
-  .badge {
-    font-size: 0.78rem;
-    font-weight: 600;
-    background: color-mix(in srgb, var(--accent) 20%, transparent);
-    color: var(--text);
-    border: 1px solid var(--accent);
-    border-radius: 999px;
-    padding: 0.1rem 0.55rem;
-  }
-  .blurb {
-    margin: 0.25rem 0 1rem;
-    color: var(--text-dim);
-  }
-  .features {
-    margin: 0 0 1.5rem;
-    padding: 0;
-    list-style: none;
-    flex: 1;
-  }
-  .features li {
-    padding: 0.35rem 0 0.35rem 1.6rem;
-    position: relative;
-  }
-  .features li::before {
-    content: '';
-    position: absolute;
-    left: 0.2rem;
-    top: 0.75rem;
-    width: 0.7rem;
-    height: 0.38rem;
-    border-left: 2px solid var(--good);
-    border-bottom: 2px solid var(--good);
-    transform: rotate(-45deg);
-  }
-  .buy .btn {
+  .btn {
     width: 100%;
+    margin-top: 1.25rem;
+    align-self: start;
   }
-  .promise {
-    margin-top: 2rem;
-    border-left: 4px solid var(--good);
+  .plan ul {
+    list-style: none;
+    margin: 1.375rem 0 0;
+    padding: 0;
+    font-size: 0.96875rem;
+    line-height: 1.4;
   }
-  .promise h2 {
+  .plan li {
+    display: flex;
+    gap: 0.6875rem;
+    margin-top: 0.6875rem;
+  }
+  .plan li :global(.icon) {
+    margin-top: 0.15rem;
+  }
+  .compare {
+    margin: 1.5rem 0 0;
+  }
+  .compare a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.75rem;
+  }
+  .more {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(24rem, 100%), 1fr));
+    gap: 1rem clamp(2.5rem, 6vw, 6rem);
+    margin-top: clamp(2.5rem, 6vw, 5rem);
+  }
+  .more h2 {
     margin-top: 0;
   }
-  .promise p {
-    margin-bottom: 0;
-    max-width: 50rem;
+  .more p {
+    color: var(--dim);
+    margin: 0;
   }
-  .faq {
-    margin-top: 1rem;
-    margin-inline: 0;
-  }
-  .small {
-    font-size: 0.9rem;
+  .more a {
+    color: var(--ink);
   }
 </style>

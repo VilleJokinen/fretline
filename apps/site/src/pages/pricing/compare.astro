@@ -1,5 +1,6 @@
 ---
 import Base from '../../layouts/Base.astro';
+import Icon from '../../components/Icon.astro';
 import { COMPARISON, LAUNCH_OFFER, PLANS, PRICES, PRODUCT_NAME, price } from '../../site.config.ts';
 
 const proNow = LAUNCH_OFFER ? PRICES.proLaunch : PRICES.pro;
@@ -62,7 +63,7 @@ const planNames = PLANS.map((p) => p.name).join(', ');
                     <td class:list={[h.id, { yes: v === true, no: v === false }]}>
                       {v === true ? (
                         <>
-                          <span aria-hidden="true">✓</span>
+                          <Icon name="check" size={16} />
                           <span class="visually-hidden">Included</span>
                         </>
                       ) : v === false ? (
@@ -83,7 +84,7 @@ const planNames = PLANS.map((p) => p.name).join(', ');
       </table>
     </div>
 
-    <section class="notes narrow" aria-labelledby="notes">
+    <section class="notes" aria-labelledby="notes">
       <h2 id="notes">Good to know</h2>
       <ul>
         <li>Loops, slowing down and the speed trainer are free, and always will be.</li>
@@ -107,23 +108,22 @@ const planNames = PLANS.map((p) => p.name).join(', ');
 </Base>
 
 <style>
-  .head {
-    padding-top: clamp(2rem, 5vw, 3.5rem);
-  }
   .crumbs {
-    font-size: 0.9rem;
-    color: var(--text-dim);
-    margin: 0;
+    font-size: 0.9375rem;
+    color: var(--dim);
+    margin: 0 0 0.75rem;
   }
   .scroller {
     overflow-x: auto;
+    /* Holds the texts for screen readers in the table, which would widen the page otherwise. */
+    position: relative;
     margin-top: 2rem;
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
+    padding: 0 clamp(0.5rem, 1.5vw, 1rem) 0.75rem;
+    background: var(--page);
+    border-radius: 18px;
   }
   .scroller:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 2px;
+    border-radius: 18px;
   }
   table {
     width: 100%;
@@ -132,48 +132,32 @@ const planNames = PLANS.map((p) => p.name).join(', ');
   }
   th,
   td {
-    padding: 0.65rem 0.9rem;
-    border-bottom: 1px solid var(--border);
+    padding: 0.75rem 0.9rem;
     text-align: left;
     vertical-align: top;
+    line-height: 1.4;
+  }
+  tbody tr:not(.group) > * {
+    border-top: 1px solid var(--line);
+  }
+  tbody tr.group + tr > * {
+    border-top: 0;
   }
   td {
     text-align: center;
-    width: 8.5rem;
-    font-size: 0.95rem;
+    width: 11.5rem;
+    font-size: 0.9375rem;
+    color: var(--dim);
+  }
+  td :global(.icon) {
+    margin: 0.2rem auto 0;
+    color: var(--ink);
   }
   tbody th[scope='row'] {
     font-weight: 500;
   }
-  /* On a phone all four columns fit: no sideways scrolling. */
-  @media (max-width: 40rem) {
-    table {
-      min-width: 0;
-      table-layout: fixed;
-    }
-    thead th:first-child {
-      width: 40%;
-    }
-    th,
-    td {
-      padding: 0.55rem 0.4rem;
-      font-size: 0.85rem;
-      width: auto;
-    }
-    tbody th[scope='row'] {
-      padding-left: 0.7rem;
-    }
-    .name {
-      font-size: 0.95rem;
-    }
-    .sub {
-      font-size: 0.75rem;
-    }
-  }
   thead th {
-    position: sticky;
-    top: 0;
-    background: var(--surface);
+    padding-top: 1.5rem;
     vertical-align: bottom;
   }
   thead .plan {
@@ -181,32 +165,63 @@ const planNames = PLANS.map((p) => p.name).join(', ');
   }
   .name {
     display: block;
-    font-size: 1.1rem;
+    font-size: 1.25rem;
+    font-weight: 700;
   }
   .sub {
     display: block;
-    font-weight: 400;
-    color: var(--text-dim);
-    font-size: 0.85rem;
-  }
-  thead .pro {
-    box-shadow: inset 0 3px 0 var(--accent);
+    font-weight: 500;
+    color: var(--dim);
+    font-size: 0.9375rem;
   }
   .group th {
-    background: var(--surface2);
-    font-size: 0.8rem;
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
-    color: var(--text-dim);
-  }
-  .yes {
-    color: var(--good);
+    padding-top: 1.75rem;
+    font-size: 0.9375rem;
     font-weight: 700;
+    color: var(--dim);
   }
-  .no {
-    color: var(--text-dim);
+  /* On a phone all four columns fit. Only with very large text does the table scroll in its card. */
+  @media (max-width: 40rem) {
+    table {
+      min-width: 16rem;
+      table-layout: fixed;
+    }
+    thead th:first-child {
+      width: 40%;
+    }
+    th,
+    td,
+    .group th {
+      padding-inline: 0.3rem;
+      font-size: 0.875rem;
+      width: auto;
+      overflow-wrap: break-word;
+    }
+    td,
+    thead .plan {
+      padding-inline: 0;
+    }
+    td {
+      font-size: 0.8125rem;
+    }
+    .name {
+      font-size: 1rem;
+    }
+    .sub {
+      font-size: 0.8125rem;
+    }
   }
   .notes {
+    max-width: 46rem;
     margin-top: 3rem;
+  }
+  .notes ul {
+    padding-left: 1.4rem;
+  }
+  .notes li {
+    margin: 0.4rem 0;
+  }
+  .notes .actions {
+    margin-top: 1.75rem;
   }
 </style>
