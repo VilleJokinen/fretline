@@ -1969,8 +1969,20 @@ export class RecordSession {
     } catch (e) {
       if (!this.backend.spools) {
         // Not listed and not stored: leave neither half behind.
-        if (songId === this.songId) this.takes = setActive(removeTake(this.takes, key, take.id).file, key, before);
-        await this.backend.delete(songId, take.file).catch(() => {});
+        const without = (now: TakesFile): TakesFile => {
+          const { file } = removeTake(now, key, take.id);
+          return trackTakes(now, key).active === take.id ? setActive(file, key, before) : file;
+        };
+        if (songId === this.songId) this.takes = without(this.takes);
+        // A change that waited behind the failed one can have stored the list with this take in it. Its audio goes only once
+        // the stored list doesn't name it, and stays when that can't be read or written.
+        await this.inTurn(songId, async () => {
+          const stored = await this.readTakes(songId);
+          if (trackTakes(stored, key).takes.some((t) => t.id === take.id)) await this.writeIndex(songId, without(stored));
+          // The song can have been loaded again from that list.
+          if (songId === this.songId) this.takes = without(this.takes);
+          await this.backend.delete(songId, take.file);
+        }).catch(() => {});
       }
       throw e;
     }

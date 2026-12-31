@@ -672,6 +672,68 @@ describe('two things at once', () => {
     expect(t.rec.takesOf(0).map((x) => x.name)).toEqual(['Solo', 'Take 1']);
   });
 
+  describe('the list can’t be stored, and another change to it waits behind the new take', () => {
+    /** Take 1 is there; the second one's list fails, while `behind` is done. `fails`: which writes of the list fail. */
+    async function twoTakes(behind: (t: Setup, first: string) => Promise<void>, fails = [1]) {
+      const t = setup();
+      await t.start();
+      t.countIn();
+      t.play(1500);
+      await t.rec.finish();
+      const first = t.takes()[0]!.id;
+      await t.rec.start();
+      t.countIn();
+      t.play(1500);
+      let lists = 0;
+      let other: Promise<void> | null = null;
+      t.whileWriting(async (file) => {
+        if (file !== 'takes.json') return;
+        const n = ++lists;
+        other ??= behind(t, first);
+        await Bun.sleep(5);
+        if (fails.includes(n)) throw Object.assign(new Error('full'), { name: 'QuotaExceededError' });
+      });
+      await t.rec.finish();
+      await other;
+      t.whileWriting(async () => {});
+      expect(t.rec.message).toBe('The take was not saved: the browser’s storage is full.');
+      expect(t.rec.unsaved).not.toBeNull();
+      // Whatever happened: no list names audio that isn't there.
+      expect(t.takes().filter((x) => !t.files.has(`song/${x.file}`))).toEqual([]);
+      return { t, first };
+    }
+
+    test('a rename: it stays, the new take is in no list, and Save again stores it', async () => {
+      const { t, first } = await twoTakes((x, id) => x.rec.rename(0, id, 'Solo'));
+      expect(t.takes().map((x) => x.name)).toEqual(['Solo']);
+      expect(t.rec.takesOf(0).map((x) => x.name)).toEqual(['Solo']);
+      expect(t.rec.activeOf(0)?.id).toBe(first);
+      expect([...t.files.keys()].sort()).toEqual([`song/${first}.wav`, 'song/takes.json']);
+      await t.rec.saveUnsaved();
+      expect(t.takes().map((x) => x.name)).toEqual(['Solo', 'Take 1']);
+      expect(t.takes().every((x) => t.files.has(`song/${x.file}`))).toBe(true);
+    });
+
+    test('the song is loaded again too: the new take doesn’t come back into the list', async () => {
+      const { t, first } = await twoTakes(async (x, id) => {
+        await Promise.all([x.rec.rename(0, id, 'Solo'), x.rec.songLoaded()]);
+      });
+      expect(t.rec.takesOf(0).map((x) => x.id)).toEqual([first]);
+      expect(t.takes().map((x) => x.id)).toEqual([first]);
+    });
+
+    test('the list can’t be put right either: the audio it names stays', async () => {
+      const { t } = await twoTakes((x, id) => x.rec.rename(0, id, 'Solo'), [1, 3]);
+      expect(t.takes()).toHaveLength(2);
+    });
+
+    test('nothing waits behind it: neither half is left', async () => {
+      const { t, first } = await twoTakes(async () => {});
+      expect(t.takes().map((x) => x.id)).toEqual([first]);
+      expect([...t.files.keys()].sort()).toEqual([`song/${first}.wav`, 'song/takes.json']);
+    });
+  });
+
   test('changes are written in the order they were made, also when the first one is slow', async () => {
     const t = setup();
     await t.start();
