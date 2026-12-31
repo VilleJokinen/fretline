@@ -16,6 +16,16 @@
   let flash = $state(false);
   const result = $derived(app.timeline ? tapAlign(taps, app.timeline, MIN_TAPS) : null);
 
+  const summary = $derived.by(() => {
+    const words = [`${taps.length} ${taps.length === 1 ? 'tap' : 'taps'}`];
+    if (result) {
+      words.push(`shift ${result.shiftMs >= 0 ? '+' : '−'}${Math.abs(Math.round(result.shiftMs))} ms`);
+      if (Number.isFinite(result.bpm)) words.push(`${Math.round(result.bpm * 10) / 10} BPM`);
+      words.push(`taps agree within ${Math.round(result.spreadMs)} ms`);
+    }
+    return words.join(' · ');
+  });
+
   onMount(() => {
     // Play from the start of the clip's first bar the tab has, or from the cursor if already playing.
     if (!app.playing) {
@@ -56,10 +66,7 @@
   </p>
   <button class="pad" class:flash onpointerdown={tap} disabled={!app.playing}>Tap</button>
   <p class="count" role="status">
-    {taps.length} {taps.length === 1 ? 'tap' : 'taps'}{#if result}
-      · shift {result.shiftMs >= 0 ? '+' : '−'}{Math.abs(Math.round(result.shiftMs))} ms{#if Number.isFinite(result.bpm)}
-        · {Math.round(result.bpm * 10) / 10} BPM{/if}
-      · taps agree within {Math.round(result.spreadMs)} ms{/if}
+    {summary}
   </p>
   {#snippet buttons()}
     <Button kind="plain" onclick={() => win.close()}>Cancel</Button>

@@ -146,6 +146,18 @@ for (const theme of ['dark', 'light'] as const) {
     };
     await check('New song', 'window.fretline.updateSettings((s) => (s.display.tabEditor = true)); window.fretline.newSongOpen = true');
     await check('Song info', 'window.fretline.songInfoOpen = true');
+    await check('History', 'window.fretline.openHistory()');
+    await check(
+      'Tags',
+      "window.fretline.setSongTags(window.fretline.current, ['riff']); window.fretline.tagsEntry = window.fretline.current",
+    );
+    await check('Join', 'window.fretline.shared.joinOpen = true');
+    await check(
+      'Join, a link that has ended',
+      `window.fretline.shared.pendingLink = 'https://example.com/?invite#s=http%3A%2F%2F127.0.0.1%3A9&r=${'c'.repeat(64)}&i=${'x'.repeat(24)}&n=Mika&t=Low+Ceiling';
+       window.fretline.shared.joinOpen = true;
+       setTimeout(() => Object.assign(window.fretline.shared, { errorStatus: 403, error: 'This invite has expired or been used up.' }), 200);`,
+    );
     await check('Share', 'window.fretline.openShare()');
     await check('Share, for another app', 'window.fretline.openExport()');
     await check('Shortcuts', 'window.fretline.helpOpen = true');
@@ -233,11 +245,26 @@ for (const theme of ['dark', 'light'] as const) {
     await page.evaluate(() => ((window as any).fretline.trackSetupOpen = true));
     await expect(page.getByRole('dialog')).toBeVisible();
     await check('Tracks and tuning');
+    await page
+      .getByRole('dialog')
+      .getByRole('combobox', { name: / tuning$/ })
+      .first()
+      .selectOption('Another tuning');
+    await check('A tuning by hand');
+    await page.keyboard.press('Escape');
     await page.keyboard.press('Escape');
     await expect(page.getByRole('dialog')).toBeHidden();
     await page.evaluate(() => (window as any).fretline.openHarmonize());
     await expect(page.getByRole('dialog')).toBeVisible();
     await check('Harmonize');
+    await page
+      .getByRole('dialog')
+      .getByLabel(/^Key of /)
+      .first()
+      .fill('Gm');
+    await page.getByRole('dialog').getByRole('button', { name: 'Harmonize', exact: true }).click();
+    await expect(page.getByRole('dialog', { name: 'Save the key and chords in the song?' })).toBeVisible();
+    await check('Harmonize, saving the key');
     expect(bad).toEqual([]);
   });
 }

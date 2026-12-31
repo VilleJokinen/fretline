@@ -86,6 +86,26 @@ test('Tracks and tuning: Esc leaves a tuning by hand first, then the window; the
   await expect(dialog).toHaveCount(0);
 });
 
+test('Harmonize: Esc goes back from the question about the key, then closes; the harmony is one new track', async ({ page }) => {
+  await own(page);
+  await app(page, "a.updateSettings((s) => (s.display.tabEditor = s.display.harmonize = true)); a.setMode('edit', 0);");
+  await expect.poll(() => app(page, 'return a.editing;'), { timeout: 15_000 }).toBe(true);
+  await app(page, 'a.openHarmonize();');
+  const dialog = window_(page, 'Harmonize');
+  const question = window_(page, 'Save the key and chords in the song?');
+  const key = dialog.getByLabel(/^Key of /).first();
+  await key.fill('Gm');
+  await dialog.getByRole('button', { name: 'Harmonize', exact: true }).click();
+  await expect(question.getByRole('button', { name: 'Save in the song' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(key).toHaveValue('Gm');
+  await dialog.getByRole('button', { name: 'Harmonize', exact: true }).click();
+  await question.getByRole('button', { name: 'This harmony only' }).click();
+  await expect(page.locator('dialog[open]')).toHaveCount(0);
+  await expect.poll(() => app(page, 'return a.editSong.tracks.length;')).toBe(2);
+  expect(await app(page, 'return a.editSong.key ?? null;')).toBe(null);
+});
+
 test('History names what each version changed, restores one, and takes that back', async ({ page }) => {
   await own(page);
   await version(page, '(s) => (s.sections[0].bars[0].tracks.gtr = { beats: [{ d: 1, notes: [{ s: 1, f: 12 }] }] })');

@@ -17,6 +17,7 @@
  *          (Settings is the window over a song there; a phone has no Edit, so the picture shows what the app says, and no Tracks, so it shows the takes)
  *   06b    the player's menus, the pop-ups of the dock and the search with something typed
  *   02, 06-08 focus, strip, highway, fretboard: the player's views, also with the question, the count-in, a take and string colours
+ *          (until step 11 the sections had other names: look was general, sound audio, bands sharing, and help is in about)
  *   05b    the pages: Home, All songs, a band and a first visit, and one notice in a song
  *   08b    Edit's toolbar, dock and saved state, on each kind of track and in each size
  *   09     the band
