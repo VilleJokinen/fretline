@@ -123,3 +123,30 @@ test('forced colours: the details keep the part in its colour, and what is on st
   expect(await css(off, 'background-color')).toBe(await system(page, 'Highlight'));
   expect(await css(bend, 'background-color')).not.toBe(await system(page, 'Highlight'));
 });
+
+test('forced colours: the fretboard is drawn in the system’s colours', async ({ page }) => {
+  await app(page, 'a.updateSettings((s) => (s.display.fretboard = true));');
+  const canvas = page.locator('.fretboard canvas');
+  await expect(canvas).toBeVisible();
+  const parts = (color: string) => color.match(/[\d.]+/g)!.map(Number);
+  const under = parts(await system(page, 'Canvas'));
+  /** The share of the neck's pixels in a colour. The system's highlight can be see-through: then what it is over the page. */
+  const share = (color: string) => {
+    const [r, g, b, a = 1] = parts(color);
+    const seen = [r!, g!, b!].map((c, i) => c * a + under[i]! * (1 - a));
+    return canvas.evaluate((el: HTMLCanvasElement, seen) => {
+      const d = el.getContext('2d')!.getImageData(0, 0, el.width, el.height).data;
+      let n = 0;
+      for (let i = 0; i < d.length; i += 4) if (seen.every((c, j) => Math.abs(d[i + j]! - c) <= 1)) n++;
+      return n / (d.length / 4);
+    }, seen);
+  };
+  const [paper, text, highlight] = [await system(page, 'Canvas'), await system(page, 'CanvasText'), await system(page, 'Highlight')];
+  // The page's own shade, with the neck and its strings in the text's, and the notes in the colour of what is chosen.
+  await expect.poll(() => share(paper)).toBeGreaterThan(0.5);
+  expect(await share(text)).toBeGreaterThan(0.02);
+  await expect.poll(() => share(highlight)).toBeGreaterThan(0.001);
+  // It follows when the theme is switched off.
+  await page.emulateMedia({ forcedColors: 'none' });
+  await expect.poll(() => share(highlight)).toBe(0);
+});
