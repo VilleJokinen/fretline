@@ -21,6 +21,8 @@
   import Panel from '../Panel.svelte';
   import Popup from '../Popup.svelte';
   import Select from '../Select.svelte';
+  import Sheet from '../Sheet.svelte';
+  import SheetRow from '../SheetRow.svelte';
   import Slider from '../Slider.svelte';
   import Switch from '../Switch.svelte';
   import Tag from '../Tag.svelte';
@@ -91,6 +93,7 @@
   let name = $state('Verse 1');
   let saving = $state(false);
   let open = $state(false);
+  let sheet = $state(false);
   let checked = $state(true);
   let radio = $state('a');
 
@@ -304,6 +307,7 @@
     <div class="r dock">
       <Panel title="Mix" keys="M" onclose={() => {}}><Slider label="Volume" value={80} /></Panel>
       <Button onclick={() => (open = true)}>Open a window</Button>
+      <Button onclick={() => (sheet = true)}>Open a sheet</Button>
       <ChoiceBar
         label="Theme"
         bind:value={theme}
@@ -321,6 +325,14 @@
     {#each ALL as { name, Icon } (name)}<span><Icon size={21} /><Icon size={21} on />{name}</span>{/each}
   </section>
 </main>
+
+{#if sheet}
+  <Sheet onclose={() => (sheet = false)} role="dialog" aria-label="Sheet">
+    <SheetRow icon={Guitar} end="E standard">You play Guitar</SheetRow>
+    <SheetRow icon={ShareNetwork}>Share</SheetRow>
+    <SheetRow icon={DownloadSimple} end="on a bigger screen" faint>Edit</SheetRow>
+  </Sheet>
+{/if}
 
 <Window title="New song" {open} onclose={() => (open = false)}>
   <Field label="Title" placeholder="Untitled" />

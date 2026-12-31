@@ -10,7 +10,7 @@ function openPage(href: string): void {
   a.remove();
 }
 
-/** Help in the navigation: a menu, and on a phone lines of the sheet. */
+/** Help: a menu in the navigation, on a phone in Settings. */
 export const helpMenu = (app: App): MenuItem[] => [
   { kind: 'action', icon: 'article', label: 'Guide', run: () => openPage(GUIDE) },
   { kind: 'action', icon: 'keyboard', label: 'Keyboard shortcuts', run: () => (app.helpOpen = true) },

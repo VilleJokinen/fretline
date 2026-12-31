@@ -20,6 +20,12 @@ export async function reload(page: Page): Promise<void> {
   await toSong(page);
 }
 
+/** Whether the pages are the phone's, once they are there. */
+async function phone(page: Page): Promise<boolean> {
+  await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible();
+  return !!(await page.locator('.pages.phone').count());
+}
+
 /** Where the songs are listed: All songs, or Home. */
 export const list = (page: Page): Locator => page.locator('#page');
 
@@ -28,9 +34,11 @@ export async function show(page: Page): Promise<void> {
   const place = () => page.evaluate(() => (window as any).fretline.place as string);
   if ((await place()) === 'song') await page.locator('.topbar .songs').click();
   if ((await place()) !== 'songs') {
-    // On a phone the navigation is in a sheet.
-    if (await page.locator('.pages.phone').count()) await list(page).getByRole('button', { name: 'Menu', exact: true }).click();
-    await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'All songs' }).click();
+    // On a phone the navigation is along the bottom.
+    await page
+      .getByRole('navigation', { name: 'Main' })
+      .getByRole('button', { name: (await phone(page)) ? 'Songs' : 'All songs', exact: true })
+      .click();
   }
   await expect(list(page).getByRole('heading', { level: 1, name: 'All songs' })).toBeVisible();
 }
@@ -61,7 +69,10 @@ export async function open(page: Page, title: string): Promise<void> {
 export async function importFile(page: Page, file: Parameters<Locator['setInputFiles']>[0]): Promise<void> {
   await show(page);
   const chooser = page.waitForEvent('filechooser');
-  await list(page).getByRole('button', { name: 'Import', exact: true }).click();
+  if (await phone(page)) {
+    await list(page).getByRole('button', { name: 'Add', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Import a file' }).click();
+  } else await list(page).getByRole('button', { name: 'Import', exact: true }).click();
   await (await chooser).setFiles(file);
 }
 
@@ -92,12 +103,6 @@ export async function rename(page: Page, from: string, to: string): Promise<void
 /** Open the window that joins a band with an invite link. */
 export async function join(page: Page): Promise<void> {
   await show(page);
-  // On a phone both ways are in the sheet with the navigation.
-  if (await page.locator('.pages.phone').count()) {
-    await list(page).getByRole('button', { name: 'Menu', exact: true }).click();
-    await page.getByRole('dialog').getByRole('button', { name: 'Join with a link' }).click();
-    return;
-  }
-  await page.getByRole('button', { name: 'Start or join a band' }).click();
+  await page.getByRole('button', { name: (await phone(page)) ? 'Add' : 'Start or join a band', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Join with a link' }).click();
 }

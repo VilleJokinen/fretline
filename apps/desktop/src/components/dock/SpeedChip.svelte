@@ -85,18 +85,10 @@
       height: 52px;
     }
   }
-  :global(.app.phone) .speed {
-    height: 48px;
-    padding: 0 2px;
-  }
   .value:disabled {
     opacity: 1;
   }
   .value[aria-expanded='true'] {
     background: var(--key2);
-  }
-  :global(.app.phone) .value {
-    min-width: 52px;
-    font-size: 15px;
   }
 </style>

@@ -47,7 +47,7 @@
   }
 </script>
 
-<span class="number" style:width="{width}px">
+<span class="number" style:width="max({width}px, {width / 15}em)">
   {#if steps}<button type="button" class="ghost" data-held aria-label="{label}: one less" disabled={disabled || value <= min} onclick={() => set(value - step)}><Minus size={13} /></button>{/if}
   <input
     {...rest}

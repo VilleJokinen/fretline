@@ -6,6 +6,7 @@
   import * as menus from '../menus/all.ts';
   import { clampPosition, hangFrom, isFocusable, step, tidy, typeahead, type MenuItem } from '../menus/menu.ts';
   import { MENU_ICONS } from '../menus/icons.ts';
+  import { focusAfterDialog } from '../platform/focus.ts';
   import { atBottomEdge } from '../platform/screen.ts';
   import type { ViewMode } from '../settings/settings.ts';
   import Menu from '../ui/Menu.svelte';
@@ -40,8 +41,8 @@
   let pos = $state({ left: 0, top: 0 });
   let typed = '';
   let typedAt = 0;
-  /** On a phone or a touch screen it lies at the bottom edge. */
-  let sheet = $state(false);
+  /** On a phone or a touch screen. */
+  const sheet = $derived(!!cur && atBottomEdge());
   /** The keys move in it now, not the pointer: only one row is filled. */
   let byKeys = $state(false);
   /** The menu that was placed last: one that a switch only made again stays where it is. */
@@ -64,7 +65,6 @@
     const again = !stack.length && placed?.opener === cur.opener && placed?.label === cur.label && root.contains(document.activeElement);
     placed = cur as { opener: unknown; label: string };
     if (again) return;
-    sheet = atBottomEdge();
     void tick().then(() => {
       if (!root || !cur) return;
       if (sheet) return focusAt(step(items, -1, 1));
@@ -75,6 +75,12 @@
       focusAt(step(items, -1, 1));
     });
   });
+
+  /** Back to its button, or on to the score when that went with the player it was in. */
+  function leave() {
+    menu.close();
+    focusAfterDialog();
+  }
 
   function activate(item: MenuItem) {
     if (!isFocusable(item)) return;
@@ -131,7 +137,7 @@
         e.preventDefault();
         e.stopPropagation();
         if (stack.length) back();
-        else menu.close();
+        else leave();
         return;
       case 'Tab':
         e.preventDefault();
@@ -147,11 +153,12 @@
   }
 
   function onWindowDown(e: PointerEvent) {
-    if (cur && root && !root.contains(e.target as Node)) menu.close(false);
+    // A press above a sheet is the sheet's own.
+    if (cur && root && !sheet && !root.contains(e.target as Node)) menu.close(false);
   }
 </script>
 
-<svelte:window onpointerdown={onWindowDown} onblur={() => menu.close(false)} onresize={() => menu.close(false)} />
+<svelte:window onpointerdown={onWindowDown} onblur={() => menu.close(false)} onresize={() => !sheet && menu.close(false)} />
 <!-- A scroll anywhere closes it, as native menus do. -->
 <svelte:document onscroll={(e) => !root?.contains(e.target as Node) && menu.close(false)} />
 
@@ -173,17 +180,16 @@
 {/snippet}
 
 {#if cur}
-  {#if sheet}<div class="scrim"></div>{/if}
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions: the menu role handles its own arrow keys. -->
   <Menu
     {label}
-    {sheet}
+    sheet={sheet && leave}
     bind:ref={root}
-    class="cm"
+    class={sheet ? undefined : 'cm'}
     data-layer
     data-own-keys
     data-by-keys={byKeys ? '' : undefined}
-    style={sheet ? 'inset: auto 0 0' : `left: ${pos.left}px; top: ${pos.top}px`}
+    style={sheet ? undefined : `left: ${pos.left}px; top: ${pos.top}px`}
     onkeydown={onKey}
     onpointermove={() => (byKeys = false)}
     oncontextmenu={(e) => e.preventDefault()}
@@ -248,12 +254,6 @@
   :global(.cm) {
     position: fixed;
     z-index: 60;
-  }
-  .scrim {
-    position: fixed;
-    inset: 0;
-    z-index: 60;
-    background: var(--scrim);
   }
   .tiles {
     display: grid;

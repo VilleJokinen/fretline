@@ -8,7 +8,6 @@ const panels = () => import('./panels.ts');
 const views = () => import('./views.ts');
 
 export const newSongDialog = () => windows().then((m) => ({ default: m.NewSongDialog }));
-export const navSheet = () => windows().then((m) => ({ default: m.NavSheet }));
 export const stopRecording = () => windows().then((m) => ({ default: m.StopRecording }));
 export const proWindow = () => windows().then((m) => ({ default: m.ProWindow }));
 export const waitWindow = () => windows().then((m) => ({ default: m.WaitWindow }));
@@ -19,7 +18,6 @@ export const commandPalette = () => windows().then((m) => ({ default: m.CommandP
 
 export const contextMenu = () => panels().then((m) => ({ default: m.ContextMenu }));
 export const dockPops = () => panels().then((m) => ({ default: m.DockPops }));
-export const phoneMenu = () => panels().then((m) => ({ default: m.PhoneMenu }));
 export const sidePanel = () => panels().then((m) => ({ default: m.SidePanel }));
 export const fretboard = () => panels().then((m) => ({ default: m.Fretboard }));
 export const editDock = () => panels().then((m) => ({ default: m.EditDock }));
@@ -27,8 +25,14 @@ export const saveState = () => panels().then((m) => ({ default: m.SaveState }));
 export const editToolbar = () => panels().then((m) => ({ default: m.EditToolbar }));
 export const editHint = () => panels().then((m) => ({ default: m.EditHint }));
 export const notices = () => panels().then((m) => ({ default: m.Notices }));
+export const bandButtons = () => panels().then((m) => ({ default: m.BandButtons }));
 export const bandPage = () => panels().then((m) => ({ default: m.BandPage }));
-export const recordStrip = () => panels().then((m) => ({ default: m.RecordStrip }));
+
+/** What a phone has of its own (phone/): only a phone fetches it. */
+const phone = () => import('./phone/phone.ts');
+export const phonePages = () => phone().then((m) => ({ default: m.Pages }));
+export const playerTop = () => phone().then((m) => ({ default: m.PlayerTop }));
+export const playerDock = () => phone().then((m) => ({ default: m.PlayerDock }));
 
 /** Settings, as a page and as a window over a song: fetched when it is opened. */
 export const settingsPage = () => import('./settings/Settings.svelte');

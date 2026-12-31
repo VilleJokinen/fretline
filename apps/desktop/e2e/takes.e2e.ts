@@ -41,7 +41,7 @@ async function importSong(page: Page) {
 
 async function record(page: Page) {
   const before = await takes(page);
-  await menu(page, /^Record a take/);
+  await menu(page, /^Record$/);
   await expect.poll(() => app(page, (a) => a.rec.status)).toBe('recording');
   await page.waitForTimeout(1200);
   await page.getByRole('group', { name: 'Recording' }).getByRole('button', { name: 'Stop' }).click();
@@ -56,7 +56,7 @@ test.describe('on a phone', () => {
     await importSong(page);
     // No takes, no button.
     await page.locator('.topbar button').last().click();
-    await expect(page.getByRole('dialog').getByRole('button', { name: 'Record a take' })).toBeVisible();
+    await expect(page.getByRole('dialog').getByRole('button', { name: 'Record', exact: true })).toBeVisible();
     await expect(page.getByRole('dialog').getByRole('button', { name: /^Takes/ })).toHaveCount(0);
     await page.keyboard.press('Escape');
 

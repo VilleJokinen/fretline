@@ -176,6 +176,7 @@
   }
   dl div {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
     gap: 10px;
@@ -187,11 +188,13 @@
     border-bottom: 0;
   }
   dt {
+    flex: 1 1 8em;
     min-width: 0;
   }
   dd {
     display: flex;
-    flex: none;
+    flex: 0 1 auto;
+    flex-wrap: wrap;
     align-items: center;
     gap: 2px;
     margin: 0;

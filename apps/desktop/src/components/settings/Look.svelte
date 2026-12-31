@@ -86,7 +86,8 @@
 <style>
   .themes {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    /* Three beside each other, and fewer when the text is much larger. */
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 6em), 1fr));
     gap: 10px;
     margin-top: 4px;
   }

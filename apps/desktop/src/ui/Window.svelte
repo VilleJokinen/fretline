@@ -8,8 +8,10 @@
   import type { Snippet } from 'svelte';
   import type { HTMLDialogAttributes } from 'svelte/elements';
   import { keepFocus } from '../platform/keepFocus.ts';
+  import Grab from './Grab.svelte';
   import IconButton from './IconButton.svelte';
   import X from './icons/X.svelte';
+  import { swipeAway } from './sheet.ts';
 
   let {
     title,
@@ -31,10 +33,12 @@
     open: boolean;
     width?: number;
     /**
-     * `sheet` lies at the bottom edge, for a phone, and closes with a tap above it too. `bare` is only the surface: the
-     * content brings its own heading and layout, and `title` names it.
+     * `sheet` lies at the bottom edge, for a phone, and closes as Sheet does: a swipe down, its handle, a tap above it.
+     * `tray` is one without a heading. `bare` is only the surface: the content brings its own heading and layout. `title`
+     * names those two. `full` covers a phone's screen, for what comes before anything else: a large heading, and the buttons
+     * under the content, each as wide as it.
      */
-    look?: 'window' | 'sheet' | 'bare';
+    look?: 'window' | 'sheet' | 'tray' | 'bare' | 'full';
     onclose: () => void;
     /** Beside the heading. */
     aside?: Snippet;
@@ -43,6 +47,8 @@
   } = $props();
 
   const id = $props.id();
+  const sheet = $derived(look === 'sheet' || look === 'tray');
+  const headed = $derived(look !== 'tray' && look !== 'bare');
   let dialog: HTMLDialogElement;
   let body: HTMLElement | undefined = $state();
   let textOnly = $state(false);
@@ -79,32 +85,34 @@
 <dialog
   {...rest}
   bind:this={dialog}
-  class={['window', look, cls]}
+  class={['window', look, { sheet }, cls]}
   style:--width="{width}px"
-  aria-label={look === 'bare' ? title : undefined}
-  aria-labelledby={look === 'bare' ? undefined : id}
+  aria-label={headed ? undefined : title}
+  aria-labelledby={headed ? id : undefined}
   oncancel={(e) => {
     // Esc: said now, so that the button that opened it can be pressed again before the close event. A file field inside says "cancel" too.
     if (e.target === dialog && open) onclose();
   }}
   onclose={() => open && !dialog.open && onclose()}
-  onclick={(e) => look === 'sheet' && e.target === dialog && onclose()}
+  onclick={(e) => sheet && e.target === dialog && onclose()}
   onkeydown={(e) => {
     onkeydown?.(e);
     e.stopPropagation();
   }}
+  {@attach sheet && swipeAway(() => onclose())}
 >
+  {#if sheet}<Grab onclose={() => onclose()} />{/if}
   {#if look === 'bare'}
     {@render children()}
   {:else}
-    <header>
+    {#if headed}<header>
       <div class="heading">
         <h2 {id}>{title}</h2>
         {#if sub}<p>{sub}</p>{/if}
       </div>
       {@render aside?.()}
-      {#if !buttons}<IconButton icon={X} label="Close" data-moves onclick={onclose} />{/if}
-    </header>
+      {#if !buttons && !sheet}<IconButton icon={X} label="Close" data-moves onclick={onclose} />{/if}
+    </header>{/if}
     <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
     <div class="body" tabindex={textOnly ? 0 : undefined} bind:this={body}>{@render children()}</div>
     {#if buttons}<footer>{@render buttons()}</footer>{/if}
@@ -112,10 +120,13 @@
 </dialog>
 
 <style>
+  /* In the middle of what a phone's notch and home bar leave free. */
   .window {
-    width: min(var(--width), calc(100vw - 24px));
+    --beside: calc(env(safe-area-inset-left) + env(safe-area-inset-right));
+    inset: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    width: min(var(--width), calc(100vw - 24px - var(--beside)));
     max-width: none;
-    max-height: calc(100dvh - 24px);
+    max-height: calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
     padding: 0;
     border: 0;
     border-radius: 18px;
@@ -132,20 +143,36 @@
     background: var(--scrim);
   }
   .sheet {
+    inset: 0;
     width: min(var(--width), 100vw);
+    max-height: 85vh;
+    max-height: 85dvh;
     margin: auto auto 0;
+    padding-top: 28px;
     border-radius: 18px 18px 0 0;
+    /* The handle reaches out of it. The content scrolls inside. */
+    overflow: visible;
+  }
+  :global(:root:not([data-still])) .sheet[open] {
+    animation: rise 160ms ease-out;
+  }
+  @keyframes rise {
+    from {
+      translate: 0 100%;
+    }
   }
   header {
     display: flex;
     flex: none;
+    flex-wrap: wrap;
+    justify-content: flex-end;
     align-items: center;
     gap: 8px;
     min-height: 54px;
     padding: 12px 12px 4px 22px;
   }
   .heading {
-    flex: 1;
+    flex: 1 1 8em;
     min-width: 0;
   }
   h2 {
@@ -185,15 +212,30 @@
   footer :global(button) {
     height: auto;
     min-height: 36px;
+  }
+  footer :global(button),
+  .body :global(button.part) {
     max-width: 100%;
     white-space: normal;
+  }
+  .body :global(button.part:has(> .words)) {
+    --least: 36px;
+    height: auto;
+    min-height: var(--least);
+  }
+  .body :global(button.part.small) {
+    --least: 30px;
+  }
+  .body :global(button.part.large) {
+    --least: 40px;
   }
   .body:focus-visible {
     outline-offset: -3px;
     border-radius: 18px;
   }
   .sheet header {
-    padding: 8px 8px 4px 16px;
+    min-height: 0;
+    padding: 0 16px 6px;
   }
   .sheet h2 {
     overflow: hidden;
@@ -201,9 +243,55 @@
     white-space: nowrap;
   }
   .sheet .body {
-    padding: 4px 12px max(14px, env(safe-area-inset-bottom));
+    padding: 4px 16px max(14px, env(safe-area-inset-bottom));
+    overflow-x: hidden;
+  }
+  .full {
+    inset: 0;
+    width: 100vw;
+    height: 100vh;
+    height: 100dvh;
+    max-height: none;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    border-radius: 0;
+    background: var(--frame);
+    box-shadow: none;
+    overflow-y: auto;
+  }
+  .full > * {
+    width: 100%;
+    max-width: 480px;
+    margin: 0 auto;
+    padding-inline: 18px;
+  }
+  .full header {
+    padding-block: min(12vh, 96px) 12px;
+  }
+  .full h2 {
+    font-size: 26px;
+    letter-spacing: -0.015em;
+    line-height: 1.2;
+  }
+  .full .heading p {
+    margin-top: 6px;
+    font-size: 14px;
+  }
+  /* All of it scrolls, so that nothing is squeezed when the keyboard is up. */
+  .full .body {
+    flex: none;
+    overflow: visible;
+  }
+  .full footer {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    padding-block: 8px 24px;
+  }
+  .full footer :global(button) {
+    min-height: 50px;
+    font-size: 15px;
   }
   @media (pointer: coarse) {
+    .body :global(button.part:has(> .words)),
     footer :global(button) {
       min-height: 44px;
     }

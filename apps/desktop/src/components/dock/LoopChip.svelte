@@ -47,7 +47,7 @@
   {:else if looping && waits}Waits<span class="long">{' while recording'}</span>
   {:else if looping && picked}{#if picked.bars}<span class="long">{'Looping '}</span>{picked.bars}{:else}Looping{/if}
   {:else if picked}{picked.whole ? picked.name : (picked.bars ?? picked.name)}
-  {:else}Click a part<span class="long">{' above'}</span>{/if}
+  {:else}{app.smallScreen ? 'Tap' : 'Click'} a part<span class="long">{' above'}</span>{/if}
 </Chip>
 
 <style>
@@ -70,8 +70,5 @@
     :global(.far .chip.tight) .long {
       display: none;
     }
-  }
-  :global(.app.phone) .long {
-    display: none;
   }
 </style>

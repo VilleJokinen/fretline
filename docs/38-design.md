@@ -109,7 +109,7 @@ Numbers that change while you watch use equal-width digits, but never on the col
 ## Space and shape
 
 - Everything sits on a 4 px grid. The window has a 10 px edge of `frame` around the card.
-- Corners: card 14, window 18, dock chip and menu 12, button 9 (large 10, small 8), map block 7, flag 5, tag 4.
+- Corners: card 14, window 18, a phone's sheet 18 at the top, dock chip and menu 12, button 9 (large 10, small 8), map block 7, flag 5, tag 4.
 
 | Height | |
 |---|---|
@@ -120,6 +120,8 @@ Numbers that change while you watch use equal-width digits, but never on the col
 | Play | 56 round; back to the start 44 round |
 | Menu row | 36 |
 | Touch screen | nothing under 44 |
+| Phone | top bar 52, map drawn 30 in a row of 44, loop and speed 56, play 68, back to the start 48; lying down one row of 56 |
+| In a phone's sheet | tiles 74, rows 52 |
 
 ## Parts to build with
 
@@ -144,6 +146,7 @@ All in `src/ui/`. A screen puts these together and adds only layout. If a screen
 | Flag | Part colour, 22 high at 112 % zoom, growing and shrinking with the score | Naming a song part on the tab |
 | Mini map | 16 high blocks | A song's shape in a list |
 | Avatar | 28 round, initial | A person |
+| Sheet row | 52 high, icon, words, what it is now in `dim` at the end | A line of a phone's sheet: *Tab view*, Page |
 | Notice line | `key` fill, 44 high, icon, what is so in ink, what it means in `dim`, buttons at the right | Something needs the user |
 
 **Which kind of surface:**
@@ -153,12 +156,15 @@ All in `src/ui/`. A screen puts these together and adds only layout. If a screen
 | Menu | A list of things to do or pick from | A click, Esc, click outside |
 | Pop-up | Two or three settings of the button it hangs from | Esc, click outside |
 | Side panel | You need it while you play: mix, progress, band, details | Its button again, Esc, × |
-| Window | One job from start to finish, and the music can wait | Its buttons, Esc |
+| Window | One job from start to finish, and the music can wait. On a phone it covers the screen when it comes before anything else (an invite link). | Its buttons, Esc |
+| Sheet | On a phone, in place of a menu, a pop-up, a side panel and some windows | A swipe down, the handle, a tap above it, Back, Esc |
 | Page | Somewhere you go: Home, All songs, a band, Settings | The navigation |
 
 A side panel is 344 wide, 316 in Edit and Tracks. Only one at a time. A window never opens a second window: it changes its content.
 
-**A window** has no edge, and a `scrim` (black at 50 %) behind it. The heading and the buttons stay while the content scrolls. At 1440 × 900 nothing scrolls, except the shortcuts and the licences, and a list that grows with the song (History with many versions, Harmonize's chords, the tracks of a large song): that may scroll inside. The main button is at the bottom right, with Cancel or Not now as a plain button beside it. It has a × only when it has no buttons at the bottom. The focus goes to the first control, or to the field or button that most people came for, and back to what opened the window when it closes. When the control that has it goes away, it goes to the nearest field, or to what only moves about in the window (Done, Back, Close, marked `data-moves`), or else to the heading, never to one that acts (`keepFocus`, in every window). A held Enter or Space presses once. Esc goes one step back wherever the focus is. The command palette and Settings have the same surface, with a layout of their own. On a phone the player's menu and the takes lie at the bottom edge and close with a tap above them too.
+**A window** has no edge, and a `scrim` (black at 50 %) behind it. The heading and the buttons stay while the content scrolls. At 1440 × 900 nothing scrolls, except the shortcuts and the licences, and a list that grows with the song (History with many versions, Harmonize's chords, the tracks of a large song): that may scroll inside. The main button is at the bottom right, with Cancel or Not now as a plain button beside it. It has a × only when it has no buttons at the bottom. The focus goes to the first control, or to the field or button that most people came for, and back to what opened the window when it closes. When the control that has it goes away, it goes to the nearest field, or to what only moves about in the window (Done, Back, Close, marked `data-moves`), or else to the heading, never to one that acts (`keepFocus`, in every window). A held Enter or Space presses once. Esc goes one step back wherever the focus is. The command palette and Settings have the same surface, with a layout of their own.
+
+**A sheet** lies at the bottom edge over a `scrim`, at most 85 % high, with a handle and no ×. All of them are one mechanism: `Sheet` for what a menu, a pop-up or a side panel is elsewhere, and a `Window` with `look="sheet"` (or `"tray"`, without a heading). The swipe is `ui/sheet.ts`. A swipe that begins on a slider or a field, or in a list that isn't at its top, moves that and not the sheet. One sheet at a time: what opens another closes itself first. A step inside a sheet has a back button marked `data-layer="click"`, and then the phone's Back goes one step back (`platform/backCloses.ts`).
 
 **One chosen among several** (a sound, a file type, an input) is on: `key2` fill and ink text, no edge.
 
@@ -235,9 +241,15 @@ In Edit and Tracks a row of tools, 66 high, is between the top bar and the card.
 | 1180 to 1279 | The trainer is a tile, first of the group on the right, as in every window below this |
 | 1024 to 1179 | "Songs" is only the arrow, the tuning and the word Share go, the map shows names without numbers, the total time goes |
 | 600 to 1099 | A side panel lies over the card instead of beside it. Below 900 (a touch screen: below 1024) the dock has two rows. |
-| Under 600, or at most 500 high | The phone player |
+| Under 600, or at most 500 high | The phone player (below) |
 
 The rows overlap: between 1024 and 1099 both the second and the third apply.
+
+**The phone player** (`components/phone/`) puts the same parts together for a thumb. On top are back, the song with the part you play under it, who is here, and ⋮. The card has 6 px at its sides. Under it the map is a row to swipe: no block is narrower than 65 px, it follows the song, and it waits three seconds after a finger moved it. Then come the loop and the speed side by side, and the time, play and back to the start. Again and Good, and Stop while a take is recorded, stand beside play. Everything else is in the sheet behind ⋮: eight tiles, then rows. Lying down the tab gets the height, and the map and the controls share one row.
+
+**The phone's pages** (`components/phone/`) lie on `frame`, without a card around them; only the last song on Home has one. The heading is 26, with its buttons at the right. Along the bottom, 74 high with a line above, are Home, Songs, Bands and Settings: an icon of 24 over a word of 12, and the one you are on has the filled icon and its word in ink. Lying down the word stands beside the icon and the bar is 48 high. A row on Home is 68 high: play, the name over the song's shape, and when it was played. An invite link has the whole screen, with its heading at 26 and its buttons as wide as the text, 50 high (`Window` with `look="full"`).
+
+**Much larger text** (200 %) is met with sizes in `em` in container queries, so what doesn't fit side by side goes under each other. Text in the tab grows with the tab's own zoom.
 
 ## The floor
 

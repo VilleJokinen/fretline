@@ -13,8 +13,8 @@
   import Play from '../../ui/icons/Play.svelte';
   import { keyWords, shapeOf, shapeOfTimeline } from './shape.ts';
 
-  /** `first`: someone new, to whom a demo song shows how it works. */
-  let { app, first = false }: { app: App; first?: boolean } = $props();
+  /** `first`: someone new, to whom a demo song shows how it works. `phone`: the button is under the map, and the name opens the song. */
+  let { app, first = false, phone = false }: { app: App; first?: boolean; phone?: boolean } = $props();
 
   const entry = $derived(app.startEntry);
   /** The song itself is there, not only its place in the list. */
@@ -39,11 +39,11 @@
   const about = $derived.by(() => {
     if (!entry) return '';
     if (first) return 'A demo song. Every part of a song has its own colour, here and on the tab.';
-    const facts = [
-      entry.source === 'builtin' ? 'A demo song' : entry.artist,
-      summary?.key && keyWords(summary.key),
-      summary && `${Math.round(summary.tempo)} BPM`,
-    ].filter(Boolean);
+    const whose = entry.source === 'builtin' ? 'A demo song' : entry.artist;
+    const music = [summary?.key && keyWords(summary.key), summary && `${Math.round(summary.tempo)} BPM`];
+    const sentence = (parts: unknown[]) => parts.filter(Boolean).join(', ').replace(/^./, (c) => c.toUpperCase());
+    if (phone) return [[whose, plays && `you play ${plays}`], music].map(sentence).filter(Boolean).map((s) => `${s}.`).join(' ');
+    const facts = [whose, ...music].filter(Boolean);
     return `${facts.join(', ')}${facts.length ? '.' : ''}${plays ? ` You play ${plays}.` : ''}`;
   });
 
@@ -86,7 +86,8 @@
   const line = $derived.by(() => {
     if (broken) return 'This song can’t be opened. Open it to see what is wrong.';
     if (keeps && !known) return '';
-    const bars = clean ? 'The bars show how close each part is to full speed. ' : '';
+    if (phone && off) return `Furthest from full speed: ${offName}, ${off.cleanBpm === null ? 'no clean run yet' : `${off.cleanBpm} of ${off.targetBpm} BPM`}.`;
+    const bars = clean && !phone ? 'The bars show how close each part is to full speed. ' : '';
     if (off)
       return `${bars}${atStart(offName)} ${off.cleanBpm === null ? 'has no clean run yet.' : `is furthest off: clean at ${off.cleanBpm} of ${off.targetBpm} BPM.`}`;
     if (known?.done) return `${bars}Every part you have practised is there.`;
@@ -115,16 +116,25 @@
   const percent = (i: number) => (clean?.[i] ? Math.round(clean[i] * 100) : 0);
 </script>
 
-<section class="hero" aria-label={first ? 'A song to begin with' : 'The last song'}>
+{#snippet main()}
+  <Button kind="main" size="large" icon={Play} disabled={!entry || broken} onclick={practise}>{first ? 'Play it' : off ? `Practise ${offName}` : 'Play'}</Button>
+{/snippet}
+
+<section class="hero" class:phone aria-label={first ? 'A song to begin with' : 'The last song'}>
   <div class="top">
     <div class="name">
-      <h2>{entry?.title ?? ' '}</h2>
+      <h2>
+        {#if phone && entry && !first}<button class="ghost open" aria-label="Open {entry.title}" onclick={() => void app.openSong(entry)}>{entry.title}</button>{:else}{entry?.title ??
+            ' '}{/if}
+      </h2>
       <p>{about || ' '}</p>
     </div>
-    <div class="buttons">
-      {#if entry && !first}<Button size="large" onclick={() => void app.openSong(entry)}>Open</Button>{/if}
-      <Button kind="main" size="large" icon={Play} disabled={!entry || broken} onclick={practise}>{first ? 'Play it' : off ? `Practise ${offName}` : 'Play'}</Button>
-    </div>
+    {#if !phone}
+      <div class="buttons">
+        {#if entry && !first}<Button size="large" onclick={() => void app.openSong(entry)}>Open</Button>{/if}
+        {@render main()}
+      </div>
+    {/if}
   </div>
   <div class="map" role="group" aria-label="The parts of the song">
     {#each parts ?? [] as p, i (i)}
@@ -144,6 +154,7 @@
     {/each}
   </div>
   <p class="foot">{line || ' '}</p>
+  {#if phone}{@render main()}{/if}
 </section>
 
 <style>
@@ -268,6 +279,65 @@
   .foot {
     margin-top: 16px;
   }
+  .phone {
+    padding: 16px;
+    background: var(--page);
+  }
+  .phone .top {
+    margin-bottom: 14px;
+  }
+  .phone h2 {
+    margin: 0;
+    padding: 0;
+    overflow: visible;
+    font-size: 26px;
+    line-height: 1.15;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .phone .name {
+    position: relative;
+  }
+  .phone .name p {
+    margin-top: 3px;
+  }
+  .open {
+    height: auto;
+    margin: -8px 0;
+    padding: 8px 0;
+    border: 0;
+    color: var(--ink);
+    font: inherit;
+    text-align: left;
+  }
+  .open:hover:not(:disabled) {
+    background: none;
+  }
+  /* The name and what is under it are the button. */
+  .open::after {
+    content: '';
+    position: absolute;
+    inset: -6px;
+    border-radius: 9px;
+  }
+  .open:focus-visible {
+    outline: none;
+  }
+  .open:focus-visible::after {
+    outline: 2.5px solid var(--ink);
+  }
+  .phone .foot {
+    margin-top: 12px;
+    font-size: 13.5px;
+  }
+  .phone > :global(.primary) {
+    width: 100%;
+    height: auto;
+    min-height: 50px;
+    margin-top: 14px;
+    font-size: 15px;
+    white-space: normal;
+  }
   @container hero (max-width: 599px) {
     .top {
       flex-direction: column;
@@ -298,5 +368,24 @@
     .line {
       font-size: 12.5px;
     }
+  }
+  /* Also on one that lies down. */
+  .phone .map {
+    gap: 3px;
+    height: 52px;
+  }
+  .phone .part {
+    padding: 6px 0 7px;
+    border-radius: 7px;
+  }
+  .phone :is(.line, .clean) {
+    margin: 0 6px;
+  }
+  .phone .line {
+    font-size: 12.5px;
+  }
+  .phone .clean {
+    height: 4px;
+    border-radius: 2px;
   }
 </style>

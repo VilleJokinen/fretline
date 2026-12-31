@@ -54,7 +54,7 @@
     <span class="meter" aria-hidden="true"><span style:height="{fill * 100}%"></span></span>
     <!-- Not disabled while it starts or saves: that would drop the focus. -->
     <button class="stop" class:waits aria-disabled={waits || undefined} onclick={press} aria-label={stopping ? 'Stop recording' : undefined}>
-      {#if stopping}<Stop size={22} /><span>Stop, <Clock text={length} /></span>{:else}{rec.status === 'starting' ? 'Starting' : 'Saving'}{/if}
+      {#if stopping}<Stop size={22} /><span>Stop<span class="length">, <Clock text={length} /></span></span>{:else}{rec.status === 'starting' ? 'Starting' : 'Saving'}{/if}
     </button>
   {:else if cannot}
     <Lazy when load={cantRecord} props={{ app, rec }} />

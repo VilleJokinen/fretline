@@ -11,7 +11,8 @@ let began: { at: Element; in_: boolean } | null = null;
 
 /**
  * One press is one press in a window and in Settings: the focus often moves on after it, and a key that is still held would
- * press what it comes to. That goes for the button a closed window gives the focus back to as well. Only − and + of a number
+ * press what it comes to. That goes for the button a closed window gives the focus back to as well, and when the window is gone
+ * such a key does nothing at all until it comes up: the score and the player have it as a shortcut. Only − and + of a number
  * (`data-held`) go on while they are held. Other keys, and typing, repeat as they always do.
  */
 function once(e: KeyboardEvent) {
@@ -22,7 +23,8 @@ function once(e: KeyboardEvent) {
   if (e.type === 'keyup') began = null;
   // Space presses when it comes up: only what it went down on.
   if (e.type === 'keyup' && (e.key === 'Enter' || !was || was.at === at)) return;
-  if (!at.closest(PRESSED[e.key]) || !(guarded(at) || was?.in_)) return;
+  const here = guarded(at);
+  if (!(was?.in_ && !here) && !(at.closest(PRESSED[e.key]) && (here || was?.in_))) return;
   if (was?.at === at && at.closest('[data-held]')) return;
   e.preventDefault();
   if (e.type === 'keydown') e.stopImmediatePropagation();

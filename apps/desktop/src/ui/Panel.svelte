@@ -13,6 +13,7 @@
     keys,
     narrow = false,
     bare = false,
+    sheet = false,
     actions,
     onclose,
     onescape,
@@ -26,6 +27,8 @@
     narrow?: boolean;
     /** Without its heading and ×: its name is only read out. */
     bare?: boolean;
+    /** In a Sheet, which has the shape and the way out. */
+    sheet?: boolean;
     /** Beside the ×. */
     actions?: Snippet;
     onclose: () => void;
@@ -44,12 +47,12 @@
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions: Esc closes it from anything inside. -->
-<aside {...rest} class={['panel', { narrow, bare }, cls]} aria-label={bare ? title : undefined} aria-labelledby={bare ? undefined : id} tabindex="-1" data-layer {onkeydown}>
+<aside {...rest} class={['panel', { narrow, bare, sheet }, cls]} aria-label={bare ? title : undefined} aria-labelledby={bare ? undefined : id} tabindex="-1" data-layer {onkeydown}>
   {#if !bare}
     <header>
       <h2 {id} title={title}>{title}</h2>
       {@render actions?.()}
-      <IconButton icon={X} label="Close" {keys} onclick={onclose} />
+      {#if !sheet}<IconButton icon={X} label="Close" {keys} onclick={onclose} />{/if}
     </header>
   {/if}
   <div class="body">{@render children()}</div>
@@ -71,6 +74,17 @@
   }
   .narrow {
     width: 316px;
+  }
+  .sheet {
+    flex: 1;
+    width: 100%;
+    border-radius: 0;
+    background: none;
+    outline: none;
+  }
+  .sheet > header {
+    height: 40px;
+    padding: 0 18px;
   }
   header {
     display: flex;
@@ -102,13 +116,13 @@
     overflow-y: auto;
     padding: 0 18px 18px;
   }
-  :global(:root:not([data-still])) .panel {
+  :global(:root:not([data-still])) .panel:not(.sheet) {
     animation: slide 160ms ease-out;
   }
   @keyframes slide {
     from {
       /* From the side it lives on. */
-      translate: var(--panel-from, 24px);
+      translate: 24px;
       opacity: 0;
     }
   }

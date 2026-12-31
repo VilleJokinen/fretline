@@ -549,6 +549,14 @@
     .leave {
       padding: 0 12px;
     }
+    .start :global(.speed) {
+      height: 48px;
+      padding: 0 2px;
+    }
+    .start :global(.value) {
+      min-width: 52px;
+      font-size: 15px;
+    }
   }
   /* The narrowest phones: the way out keeps its word inside. */
   @media (max-width: 359px) {
@@ -635,6 +643,14 @@
     .start :global(.play) {
       width: 48px;
       height: 48px;
+    }
+    .start :global(.speed) {
+      height: 48px;
+      padding: 0 2px;
+    }
+    .start :global(.value) {
+      min-width: 52px;
+      font-size: 15px;
     }
     .answer {
       height: 48px;

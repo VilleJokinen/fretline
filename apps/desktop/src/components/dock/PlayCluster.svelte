@@ -123,15 +123,4 @@
       max-width: 180px;
     }
   }
-  /* A phone keeps the size of its buttons, and has no room for the time. */
-  :global(.app.phone) .readout {
-    display: none;
-  }
-  :global(.app.phone) .keys {
-    gap: 4px;
-  }
-  :global(.app.phone) .play {
-    width: 48px;
-    height: 48px;
-  }
 </style>

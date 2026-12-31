@@ -6,6 +6,8 @@
 <script lang="ts" module>
   /** A row, unless the user's text is larger: then what its two lines take. */
   const ROW = 54;
+  /** On a phone's Home: with the song's shape under its name. */
+  const TALL = 68;
   /** Rows drawn above and below what is in view, so that scrolling meets none that isn't there. */
   const MORE = 6;
   /** The headings that sort, in the order of the columns. */
@@ -36,6 +38,7 @@
     sorted,
     onsort,
     about,
+    tall = false,
   }: {
     app: App;
     entries: SongEntry[];
@@ -45,6 +48,8 @@
     onsort?: (sort: LibrarySort) => void;
     /** What a row's second line says, where the list is about something else than whose song it is. */
     about?: (e: SongEntry) => string;
+    /** A phone's Home: play, the name over its shape, and when it was played. The rest is in the menu of a long press. */
+    tall?: boolean;
   } = $props();
 
   const all = $derived(sorted !== undefined);
@@ -54,7 +59,7 @@
   let first = $state(0);
   let last = $state(20);
   let lines = $state(0);
-  const high = $derived(Math.max(ROW, lines));
+  const high = $derived(Math.max(tall ? TALL : ROW, lines));
   $effect(() => {
     const rowHeight = high;
     const scroller = box.closest<HTMLElement>('[data-scrolls]')!;
@@ -109,7 +114,7 @@
     if (to === undefined && side === undefined) return;
     e.preventDefault();
     if (to !== undefined) void focusAt(to, at.col);
-    else if (side! >= 0 && side! <= 2) void focusAt(row, side!);
+    else if (side! >= 0 && side! <= (tall ? 1 : 2)) void focusAt(row, side!);
   }
   function onFocus(e: FocusEvent) {
     hadFocus = true;
@@ -134,6 +139,7 @@
 <div
   class="songs"
   class:all
+  class:tall
   class:told={!!about}
   role="grid"
   tabindex="-1"
@@ -145,7 +151,7 @@
 >
   <div role="row" aria-rowindex="1" class="head" class:sr-only={!all}>
     <div role="columnheader"><span class="sr-only">Play</span></div>
-    {#each COLUMNS as c (c.class)}
+    {#each COLUMNS.filter((c) => !tall || c.class === 'song' || c.class === 'played') as c (c.class)}
       {#if all && c.sort}
         {@const on = sorted?.by === c.sort}
         <div role="columnheader" class={c.class} aria-sort={on ? (sorted!.up ? 'ascending' : 'descending') : 'none'}>
@@ -157,7 +163,7 @@
         <div role="columnheader" class={c.class}>{c.label}</div>
       {/if}
     {/each}
-    <div role="columnheader"><span class="sr-only">More</span></div>
+    {#if !tall}<div role="columnheader"><span class="sr-only">More</span></div>{/if}
   </div>
   <div class="rows" role="rowgroup" bind:this={box} style:height="{entries.length * high}px" style:--row="{high}px">
     <div class="lines" aria-hidden="true" bind:offsetHeight={lines}><span>A</span><small>A</small></div>
@@ -169,6 +175,7 @@
         top={i * high}
         tab={i === row ? at.col : null}
         {menu}
+        {tall}
         renaming={renaming === entry.id}
         about={about?.(entry)}
         onrenamed={(title, key) => renamed(entry, i, title, key)}
@@ -236,6 +243,16 @@
     color: var(--ink);
     font-weight: 600;
   }
+  .tall > * {
+    --columns: 44px minmax(0, 1fr) 5.5em;
+    font-size: 13.5px;
+  }
+  .tall .lines {
+    padding: 4px 0 21px;
+  }
+  .tall .lines small {
+    display: none;
+  }
   /* Narrower: the level goes first, then the key, the tempo and when it was played, and the map gets short. */
   @container (max-width: 879px) {
     .all > * {
@@ -246,8 +263,7 @@
     }
   }
   @container (max-width: 599px) {
-    .head,
-    .rows,
+    .songs:not(.tall, .told) > *,
     .all > * {
       --columns: var(--play) minmax(0, 1.4fr) minmax(0, 1fr) var(--more);
     }
@@ -255,12 +271,43 @@
     .told > * {
       --columns: var(--play) minmax(0, 1fr) 64px var(--more);
     }
-    .songs :global(:is(.key, .tempo, .played)) {
+    .songs:not(.tall) :global(:is(.key, .tempo, .played)) {
       display: none;
     }
     /* Two headings that say nothing new. The ⋯ menu sorts. */
     .head:not(.sr-only) {
       display: none;
+    }
+  }
+  /* Text much larger than usual in a narrow list: the name needs the map's room. */
+  @container (max-width: 16em) {
+    .songs:not(.tall) > *,
+    .all > *,
+    .told > * {
+      --columns: var(--play) minmax(0, 1fr) var(--more);
+    }
+    .songs:not(.tall) :global(.form) {
+      display: none;
+    }
+    /* Played under the shape: a third line. */
+    .tall > * {
+      --columns: 44px minmax(0, 1fr);
+    }
+    .tall .lines small {
+      display: block;
+    }
+    .tall :global(:is(.song, .played)) {
+      grid-area: 1 / 2;
+    }
+    .tall :global(.open) {
+      justify-content: flex-start;
+      padding-top: 6px;
+    }
+    .tall :global(.row .played) {
+      align-self: end;
+      padding-bottom: 5px;
+      text-align: left;
+      pointer-events: none;
     }
   }
   @media (pointer: coarse) {

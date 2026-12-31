@@ -14,6 +14,7 @@
   import DotsThree from '../../ui/icons/DotsThree.svelte';
   import MagnifyingGlass from '../../ui/icons/MagnifyingGlass.svelte';
   import X from '../../ui/icons/X.svelte';
+  import NoSongs from './NoSongs.svelte';
   import SongList from './SongList.svelte';
   import TagsFilter from './TagsFilter.svelte';
 
@@ -87,18 +88,14 @@
 </div>
 <SongList {app} entries={songs} label="All songs" {sorted} onsort={sortBy} />
 {#if !songs.length && app.entries.length}
-  <div class="empty">
-    {#if app.query}
+  {#if app.query}
+    <div class="empty">
       <p>No matches.</p>
       <Button onclick={() => (app.query = '')}>Show all of them</Button>
-    {:else}
-      <p>Nothing here yet. Bring your own tabs: Guitar Pro, MusicXML or alphaTex.</p>
-      <Button onclick={() => app.pickFile()}>Import a file</Button>
-      {#if !app.settings.library.showExamples}
-        <Button kind="plain" onclick={() => app.updateSettings((s) => (s.library.showExamples = true))}>Show the demo songs</Button>
-      {/if}
-    {/if}
-  </div>
+    </div>
+  {:else}
+    <NoSongs {app} says="Nothing here yet." />
+  {/if}
 {/if}
 
 <style>

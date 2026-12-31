@@ -12,26 +12,21 @@
   import Chip from '../../ui/Chip.svelte';
   import TrendUp from '../../ui/icons/TrendUp.svelte';
   import Tile from '../../ui/Tile.svelte';
-  import Tooltip from '../../ui/Tooltip.svelte';
+  import Answers from './Answers.svelte';
 
-  let { app, asking }: { app: App; asking: boolean } = $props();
+  /** `onpress`: instead of its pop-up, for a phone's More, which has to go first. */
+  let { app, asking, onpress }: { app: App; asking: boolean; onpress?: () => void } = $props();
 
   const tile = $derived((innerWidth.current ?? 1440) < 1280);
   const words = $derived(app.trainer && app.trainerCfg ? stepWords(app.trainer, app.trainerCfg) : 'Off');
-  /** The keys that grade, on the buttons where they work: in Edit they type into the tab. A long binding is only in the tooltip. */
-  const letter = (a: 'gradeGood' | 'gradeBad') => (keyLabel(app, a).length < 3 ? keyLabel(app, a) : '');
-
   // The trainer comes back under the pointer: the second press of a double-click isn't meant for it.
   let answeredAt = -Infinity;
   const open = $derived(app.dockPop?.kind === 'trainer');
   const press = (e: MouseEvent & { currentTarget: HTMLElement }) => {
-    if (performance.now() - answeredAt > 600) app.dockPop = open ? null : { kind: 'trainer', opener: e.currentTarget };
+    if (onpress) onpress();
+    else if (performance.now() - answeredAt > 600) app.dockPop = open ? null : { kind: 'trainer', opener: e.currentTarget };
   };
   const pop = $derived({ onclick: press, disabled: !app.score, 'aria-haspopup': 'dialog', 'aria-expanded': open, tip: 'Trainer', keys: keyLabel(app, 'trainer') } as const);
-  const grade = (g: 'good' | 'bad') => {
-    answeredAt = performance.now();
-    app.grade(g);
-  };
 
   let slot = $state<HTMLElement>();
   let had = false;
@@ -47,18 +42,9 @@
   });
 </script>
 
-{#snippet answer(word: string, a: 'gradeGood' | 'gradeBad', g: 'good' | 'bad')}
-  <Tooltip text={word} keys={keyLabel(app, a)}>
-    <button class={{ primary: g === 'good' }} onclick={() => grade(g)}>{word}{#if letter(a)}<span class="letter" aria-hidden="true">{letter(a)}</span>{/if}</button>
-  </Tooltip>
-{/snippet}
-
 <div class="trainer" class:tile bind:this={slot}>
   {#if asking}
-    <div class="ask" role="group" aria-label="How was pass {app.passCount}?">
-      {@render answer('Again', 'gradeBad', 'bad')}
-      {@render answer('Good', 'gradeGood', 'good')}
-    </div>
+    <Answers {app} onanswer={() => (answeredAt = performance.now())} />
   {:else if tile}
     <Tile icon={TrendUp} on={!!app.trainer} aria-pressed={!!app.trainer} {...pop}>Trainer</Tile>
   {:else}
@@ -77,33 +63,14 @@
     width: var(--tile);
     height: var(--tile-high);
   }
-  .ask {
-    display: flex;
-    gap: 4px;
-  }
-  .ask button {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 8px;
-    width: 94px;
-    height: 52px;
-    padding: 0;
-    border-radius: 12px;
-    font-size: 15px;
-  }
-  .letter {
-    font-weight: 500;
-    opacity: 0.75;
-  }
   /* In the tile's place, and in the room on its left. */
-  .tile .ask {
+  .tile :global(.ask) {
     gap: 3px;
     position: absolute;
     right: 0;
     bottom: 0;
   }
-  .tile .ask button {
+  .tile :global(.ask button) {
     flex-direction: column;
     gap: 0;
     width: 48px;
@@ -113,16 +80,16 @@
   }
   /* No room on its left: one over the other. A touch screen has two rows here. */
   @media (min-width: 900px) and (max-width: 1023px) and (pointer: fine) {
-    .tile .ask {
+    .tile :global(.ask) {
       flex-direction: column;
       gap: 2px;
     }
-    .tile .ask button {
+    .tile :global(.ask button) {
       width: var(--tile);
       height: 26px;
       border-radius: 9px;
     }
-    .tile .letter {
+    .tile :global(.letter) {
       display: none;
     }
   }

@@ -148,7 +148,7 @@ type MenuItem =
 ```
 
 - Opened through `app.contextMenu.open({ x, y, items, returnFocus })`. A single instance lives in `App.svelte`.
-- Position clamps to the viewport and flips at the edges; max height scrolls. On narrow screens (`isPhone` or `pointer: coarse`) render as the existing PhoneMenu bottom-sheet pattern (`<dialog>`, 44 px rows).
+- Position clamps to the viewport and flips at the edges; max height scrolls. On narrow screens (`isPhone` or `pointer: coarse`) it is a sheet at the bottom edge (`ui/Sheet.svelte`, 44 px rows).
 - Items declare a command id when one exists (`shortcuts.ts` ACTIONS or `EDIT_HELP`), so label, enabled state and shortcut text come from one place and cannot drift from the palette.
 - The `EDIT_PALETTE` rows already carry `run`; the edit menus are filters over that list, which keeps the palette and menus consistent.
 

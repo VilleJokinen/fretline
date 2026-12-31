@@ -1,8 +1,11 @@
 <!--
   What is on while you play, the side panels, and Record. In Tracks Record is the main button, and More has the rest. While a take is recorded only what matters then is left
-  (docs/design/img/states.webp); the keys of the others work as always.
+  (docs/design/img/states.webp); the keys of the others work as always. A phone has them in its More sheet, with the trainer
+  and Focus (phone/More).
 -->
 <script lang="ts">
+  import type { Snippet } from 'svelte';
+  import type { HTMLButtonAttributes } from 'svelte/elements';
   import type { App } from '../../app.svelte.ts';
   import { keyLabel } from '../../shortcuts/shortcuts.ts';
   import { menuButton } from '../../menus/contextMenu.svelte.ts';
@@ -19,12 +22,20 @@
   let {
     app,
     recording,
-    tracks,
+    tracks = false,
+    opens = (panel) => panelButton(app, panel),
+    trainer,
+    focus,
   }: {
     app: App;
     recording: boolean;
     /** Under the lanes of Tracks. */
-    tracks: boolean;
+    tracks?: boolean;
+    /** What a panel's button does: a phone's More closes first. */
+    opens?: (panel: 'mix' | 'progress') => HTMLButtonAttributes;
+    /** The two more tiles of a phone's More, in their places. */
+    trainer?: Snippet;
+    focus?: Snippet;
   } = $props();
 
   let more = $state<HTMLElement>();
@@ -45,16 +56,18 @@
     <Tile icon={SpeakerSlash} on={app.myPartMuted} onclick={() => app.toggleMyPart()} tip="Mute me" keys={keyLabel(app, 'myPart')} aria-label="Mute me, play along">Mute me</Tile>
   {/if}
 </div>
+{@render trainer?.()}
 {#if !tracks}<div class="tiles apart">
   {#if !recording}
     {#if app.mixer.length}
-      <Tile icon={Faders} {...panelButton(app, 'mix')} on={app.panel === 'mix' || mixed} tip="Mix" keys={keyLabel(app, 'toggleMixer')}>Mix</Tile>
+      <Tile icon={Faders} {...opens('mix')} on={app.panel === 'mix' || mixed} tip="Mix" keys={keyLabel(app, 'toggleMixer')}>Mix</Tile>
     {/if}
-    <Tile icon={ChartLineUp} {...panelButton(app, 'progress')} on={app.panel === 'progress'} tip="Progress" keys={keyLabel(app, 'stats')} aria-label="Progress, practice stats"
+    <Tile icon={ChartLineUp} {...opens('progress')} on={app.panel === 'progress'} tip="Progress" keys={keyLabel(app, 'stats')} aria-label="Progress, practice stats"
       >Progress</Tile
     >
   {/if}
 </div>{/if}
+{@render focus?.()}
 {#if app.rec}
   <div class="tiles extra" class:apart={!recording && !tracks}><RecordButton {app} rec={app.rec} running={recording} big={tracks} /></div>
 {:else if tracks}
@@ -88,13 +101,5 @@
     margin: 0;
     color: var(--dim);
     font-size: 13px;
-  }
-  /* On a phone they are in its menu. */
-  :global(.app.phone) .tiles {
-    display: contents;
-  }
-  :global(.app.phone) .tiles.extra,
-  :global(.app.phone) .tiles :global(.tile) {
-    display: none;
   }
 </style>

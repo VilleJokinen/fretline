@@ -53,32 +53,36 @@
 
   let dragging = $state(false);
   // Narrow (tablets, small windows): panels open over the score instead of beside it.
-  // Phone: a reduced player; the rest moves into the overflow menu.
-  let width = $state(window.innerWidth);
-  let height = $state(window.innerHeight);
+  // Phone: a player of its own (components/phone).
+  /** The window's width and height. Both at once: a phone that is turned would be a tablet for a moment, and get a new player. */
+  const measure = () => [innerWidth, innerHeight] as const;
+  let size = $state.raw(measure());
   /** The loop-and-speed hint stays up, saying "That's it", after the user has done what it showed (until Got it or another song). */
   let hintLinger = $state(false);
-  let menuOpen = $state(false);
   /** Focus is there with its band and its row, not only on its way. */
   let focusShown = $state(false);
   const focus = $derived(app.practiceMode && focusShown);
   /** The Tracks view is there, not only on its way. */
   let tracksShown = $state(false);
   const inTracks = $derived(app.mode === 'tracks' && !!app.backing && !app.practiceMode);
-  const narrow = $derived(width < NARROW_WIDTH);
-  const phone = $derived(isPhone(width, height));
-  /** A phone's dock has no room for Record, which turns into Stop elsewhere: the strip has it there. */
-  const stripShown = $derived(phone && !focus && !!app.rec && app.rec.status !== 'idle' && app.mode !== 'tracks');
+  const narrow = $derived(size[0] < NARROW_WIDTH);
+  const phone = $derived(isPhone(...size));
   /** On a page the song stays loaded behind it, unseen. */
   const behind = $derived(app.place !== 'song');
+  /** On a phone an invite link shows who invited you before anything else: until its window has been there, nothing is seen. */
+  let invited = $state(untrack(() => app.place === 'song' && !isTauri()));
+  let asked = false;
+  $effect(() => {
+    if (app.shared.joinOpen) asked = true;
+    else if (asked || app.loadError) invited = false;
+  });
   const viewShown = $derived(!!app.score && !app.practiceMode && !phone);
   /** A panel at the side of the tab. In a narrow window it lies over the card, and what is there gives way (`over`). */
   const side = $derived(!!app.panel && !behind && !app.practiceMode);
   $effect(() => {
     app.smallScreen = phone;
-    if (!phone) menuOpen = false;
     // Edit mode has no phone layout: leave it (edits are saved) when the screen shrinks to a phone.
-    else
+    if (phone)
       untrack(() => {
         if (!app.editing) return;
         app.toggleEdit();
@@ -86,7 +90,7 @@
       });
   });
   const tip = $derived(
-    app.mode === 'play' && !!app.score && !app.loadError && !app.practiceMode && !(phone && height <= 500) && (app.settings.display.practiceHint || hintLinger),
+    app.mode === 'play' && !!app.score && !app.loadError && !app.practiceMode && !(phone && size[1] <= 500) && (app.settings.display.practiceHint || hintLinger),
   );
   $effect(() => {
     void app.opens;
@@ -117,10 +121,10 @@
     void app.editTrack;
     if (app.editing && untrack(() => document.activeElement?.closest('.topbar .modes'))) void tick().then(focusScore);
   });
-  // Leaving Focus or Tracks takes the button that did it away: on to the score.
+  // Leaving Focus or Tracks takes the button that did it away, and so does another size with the player: on to the score.
   let shownMode = '';
   $effect(() => {
-    const now = `${app.mode} ${app.practiceMode}`;
+    const now = `${app.mode} ${app.practiceMode} ${phone}`;
     if (shownMode && now !== shownMode) focusAfterDialog();
     shownMode = now;
   });
@@ -158,8 +162,7 @@
 />
 
 <svelte:window
-  bind:innerWidth={width}
-  bind:innerHeight={height}
+  onresize={() => (size = measure())}
   onkeydown={(e) => app.handleKey(e)}
   onfocus={() => void app.account.backFromCheckout()}
   oncontextmenu={onContextMenu}
@@ -175,14 +178,14 @@
 
 <a class="skip" href={behind ? '#page' : '#score'} onclick={(e) => { e.preventDefault(); focusScore(); }}>{behind ? 'Skip to the page' : 'Skip to score'}</a>
 {#if app.page !== 'home'}
-  <!-- For a phone's Back (platform/backCloses.ts): from All songs, also from a song opened there, it goes to Home, and from
-       Settings to the page before. -->
-  <button hidden data-layer="click" aria-label="Back" onclick={() => (app.page === 'settings' ? (app.settingsOpen = false) : app.go('home'))}></button>
+  <!-- For a phone's Back (platform/backCloses.ts): from All songs, also from a song opened there, and from the bands it goes
+       to Home, and from a band and from Settings to the page before. -->
+  <button hidden data-layer="page" aria-label="Back" onclick={() => app.go(app.pageBefore)}></button>
 {/if}
-{#if behind}<Pages {app} {phone} />{/if}
+{#if behind}{#if phone}<Lazy when load={onDemand.phonePages} props={{ app }} />{:else}<Pages {app} />{/if}{/if}
 <div
   class="app"
-  class:behind
+  class:behind={behind || (phone && invited)}
   class:narrow
   class:phone
   class:over={side && narrow && !phone}
@@ -193,7 +196,7 @@
   style:--side={app.mode === 'play' ? '344px' : '316px'}
 >
   {#if !app.practiceMode}
-    <TopBar {app} {phone} onMore={() => (menuOpen = true)} />
+    {#if phone}<Lazy when load={onDemand.playerTop} props={{ app }} />{:else}<TopBar {app} />{/if}
   {/if}
   <Lazy when={app.practiceMode} soon bind:shown={focusShown} undo={() => app.togglePracticeMode()} load={onDemand.stageView} props={{ app }} />
   <Lazy when={app.editing} soon load={onDemand.editToolbar} props={{ app }} />
@@ -250,15 +253,14 @@
         <ScoreView {app} />
         {#if app.editing && app.editEmpty && app.settings.display.editorHint}<Lazy when load={onDemand.editHint} props={{ app }} />{/if}
         <Lazy when={app.view === 'highway' && !app.editing} soon undo={() => app.setView('page')} load={onDemand.highway} props={{ app }} />
-        {#if viewShown}<ViewControl {app} short={side && narrow && width < 730} />{/if}
+        {#if viewShown}<ViewControl {app} short={side && narrow && size[0] < 730} />{/if}
       </div>
       <!-- A phone in landscape has no height to spare for it. -->
-      <Lazy when={app.settings.display.fretboard && !(phone && height <= 500)} soon load={onDemand.fretboard} props={{ app }} />
+      <Lazy when={app.settings.display.fretboard && !(phone && size[1] <= 500)} soon load={onDemand.fretboard} props={{ app }} />
       {#if inTracks && app.backing}
         <Lazy when bind:shown={tracksShown} undo={() => app.setMode('play')} load={onDemand.tracksView} props={{ app, backing: app.backing }} />
       {/if}
     </div>
-    {#if app.rec}<Lazy when={stripShown} soon load={onDemand.recordStrip} props={{ app, rec: app.rec }} />{/if}
   </main>
   <Lazy when={side} soon undo={() => app.closePanel(false)} load={onDemand.sidePanel} props={{ app }} />
   <!-- The live region is always there: one added together with its text often goes unread. -->
@@ -269,7 +271,7 @@
       </div>
     {/if}
   </div>
-  {#if !focus}<Transport {app} />{/if}
+  {#if !focus}{#if phone}<Lazy when load={onDemand.playerDock} props={{ app }} />{:else}<Transport {app} />{/if}{/if}
 </div>
 
 <Lazy when={!!app.dockPop} soon waits undo={() => (app.dockPop = null)} load={onDemand.dockPops} props={{ app }} />
@@ -283,9 +285,8 @@
 {/if}
 <Announcer {app} />
 
-{#if phone}
-  <Lazy when={menuOpen} keep soon undo={() => (menuOpen = false)} load={onDemand.phoneMenu} props={{ app, open: menuOpen, onClose: () => (menuOpen = false) }} />
-  {#if app.rec}<Lazy when={app.takesOpen} keep undo={() => (app.takesOpen = false)} load={() => import('./components/TakesDialog.svelte')} props={{ app }} />{/if}
+{#if phone && app.rec}
+  <Lazy when={app.takesOpen} keep undo={() => (app.takesOpen = false)} load={() => import('./components/TakesDialog.svelte')} props={{ app }} />
 {/if}
 <Lazy when={!!app.recordingPart} keep undo={() => (app.recordingPart = null)} load={onDemand.recordingWindow} props={{ app }} />
 <Lazy when={!!app.leavingTo} keep soon undo={() => (app.leavingTo = null)} load={onDemand.stopRecording} props={{ app }} />
@@ -365,12 +366,9 @@
   .app > :global(.side) {
     grid-area: side;
   }
-  .app:is(.narrow, .phone) > :global(.side) {
+  .app.narrow > :global(.side) {
     grid-area: main;
     justify-self: end;
-  }
-  .app.phone > :global(.side) {
-    justify-self: stretch;
   }
   .app.over .stage > :global(.view) {
     right: calc(var(--side) + 16px);
@@ -386,17 +384,33 @@
     min-height: 0;
     min-width: 0;
   }
-  /* The card the tab lies on. On a phone and in Focus it fills the width, as there is nothing beside it. */
-  .app:not(.phone, .practice) > main {
+  /* The card the tab lies on. In Focus it fills the width, as there is nothing beside it. */
+  .app:not(.practice) > main {
     margin: 0 10px;
     border-radius: 14px;
     background: var(--page);
     overflow: clip;
   }
+  .app.phone:not(.practice) > main {
+    margin: 0 6px;
+  }
+  /* As high as its top and its dock, which are on their way at first: the tab is drawn once. */
+  .app.phone:not(.practice) {
+    grid-template-rows:
+      minmax(calc(52px + env(safe-area-inset-top)), auto) minmax(0, 1fr)
+      minmax(calc(210px + env(safe-area-inset-bottom)), auto);
+  }
+  @media (max-height: 500px) and (min-width: 480px) {
+    .app.phone:not(.practice) {
+      grid-template-rows:
+        minmax(calc(44px + env(safe-area-inset-top)), auto) minmax(0, 1fr)
+        minmax(calc(56px + env(safe-area-inset-bottom)), auto);
+    }
+  }
   .app:not(.phone, .practice) > .toasts {
     margin: 0 10px;
   }
-  .app:is(.phone, .practice) > main {
+  .app.practice > main {
     background: var(--page);
   }
   .under {
@@ -500,7 +514,7 @@
   }
   .app.behind.phone > .toasts {
     inset: 0 0 auto;
-    padding: 10px 12px 0;
+    padding: calc(10px + env(safe-area-inset-top)) 12px 0;
   }
   .at-toast {
     max-width: 100%;

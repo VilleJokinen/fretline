@@ -120,6 +120,9 @@
     margin-top: 10px;
   }
   @media (pointer: coarse) {
+    .say :global(.number) {
+      min-width: 44px;
+    }
     .say {
       line-height: 3.4;
     }

@@ -66,7 +66,7 @@ test.describe('on a phone', () => {
     await page.getByRole('button', { name: /^Pick Verse 1/ }).click();
     await expect(hint(page)).toContainText('press Loop, then play');
     await page.locator('button.loop').click();
-    await expect(hint(page)).toContainText('⋮ menu');
+    await expect(hint(page)).toContainText('Trainer behind ⋮');
     // The loop's pop-up lies at the bottom edge, over the dock.
     await page.keyboard.press('Escape');
     await expect(hint(page).locator('kbd')).toHaveCount(0);

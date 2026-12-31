@@ -11,9 +11,8 @@
   import Article from '../ui/icons/Article.svelte';
   import CaretDown from '../ui/icons/CaretDown.svelte';
   import CornersOut from '../ui/icons/CornersOut.svelte';
-  import Minus from '../ui/icons/Minus.svelte';
-  import Plus from '../ui/icons/Plus.svelte';
   import Rows from '../ui/icons/Rows.svelte';
+  import ZoomButtons from './ZoomButtons.svelte';
 
   /** `short`: the icons without their words, where a side panel leaves little room. */
   let { app, short = false }: { app: App; short?: boolean } = $props();
@@ -31,15 +30,7 @@
   <!-- The highway has a size of its own. -->
   {#if view !== 'highway'}
     <span class="line"></span>
-    <Tooltip text="Zoom out" keys={keyLabel(app, 'zoomOut')}>
-      <button onclick={() => app.setZoom(app.zoom - 0.1)} aria-label="Zoom out"><Minus size={15} /></button>
-    </Tooltip>
-    <Tooltip text="Reset zoom" keys={keyLabel(app, 'zoomReset')}>
-      <button class="value" onclick={() => app.resetZoom()} aria-label="Zoom {Math.round(app.zoom * 100)} %, reset">{Math.round(app.zoom * 100)} %</button>
-    </Tooltip>
-    <Tooltip text="Zoom in" keys={keyLabel(app, 'zoomIn')}>
-      <button onclick={() => app.setZoom(app.zoom + 0.1)} aria-label="Zoom in"><Plus size={15} /></button>
-    </Tooltip>
+    <ZoomButtons {app} />
   {/if}
   <span class="line"></span>
   <Tooltip text="Focus" keys={keyLabel(app, 'practiceMode')}>
@@ -58,7 +49,7 @@
     padding: 3px;
     border-radius: 11px;
   }
-  button {
+  .view > :global(.box > button) {
     display: flex;
     align-items: center;
     justify-content: center;
@@ -70,18 +61,15 @@
     font-weight: 500;
     white-space: nowrap;
   }
-  .short button {
+  .short > :global(.box > button) {
     padding: 0 6px;
+  }
+  .view > :global(.box > .value) {
+    padding: 0 3px;
   }
   .chev {
     display: flex;
     color: var(--dim);
-  }
-  .value {
-    min-width: 48px;
-    padding: 0 3px;
-    color: var(--dim);
-    font-variant-numeric: tabular-nums;
   }
   .line {
     width: 1px;

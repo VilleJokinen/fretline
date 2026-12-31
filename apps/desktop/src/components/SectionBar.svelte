@@ -1,3 +1,12 @@
+<script module lang="ts">
+  /** Blocks laid out in pixels, and where a share of the song's time is then, as a share of their width. */
+  export interface MapLayout {
+    blocks: { left: number; width: number }[];
+    width: number;
+    along: (x: number) => number;
+  }
+</script>
+
 <script lang="ts">
   import { onMount, untrack } from 'svelte';
   import type { App } from '../app.svelte.ts';
@@ -6,8 +15,20 @@
   import Avatar from '../ui/Avatar.svelte';
   import { PartPick } from './partPick.svelte.ts';
 
-  /** `thin`: under Focus, on the page's own shade, with names only. */
-  let { app, thin = false }: { app: App; thin?: boolean } = $props();
+  /**
+   * `thin`: under Focus, on the page's own shade, with names only. `swipe`: a phone's (phone/MapRow), which lays the blocks
+   * out wider than the screen and follows the playhead.
+   */
+  let {
+    app,
+    thin = false,
+    swipe,
+  }: {
+    app: App;
+    thin?: boolean;
+    /** `moved`: the playhead is at `x` px, and `went` there while the song stood still. */
+    swipe?: { label: string; lay: (spans: SectionSpan[]) => MapLayout | null; moved: (x: number, row: MapLayout, went: boolean) => void };
+  } = $props();
 
   // svelte-ignore state_referenced_locally
   const parts = new PartPick(app, barAt);
@@ -16,7 +37,9 @@
   const loop = $derived(parts.loop);
   const dragged = $derived(parts.dragged);
 
-  /** Shares of the song as shares of the map's width. */
+  const row = $derived(swipe?.lay(spans) ?? null);
+  /** A share of the song's time as a share of the map's width. */
+  const along = (x: number) => row?.along(x) ?? x;
   const pct = (x: number) => `${(x * 100).toFixed(3)}%`;
   function frac(t: Timeline, first: number, last: number): [number, number] {
     const total = t.totalMs || 1;
@@ -27,7 +50,7 @@
   function frame(first: number, last: number): { left: string; width: string } {
     const [a, b] = frac(tl!, first, last);
     const gap = spans.some((s, i) => s.lastBar === last && i < spans.length - 1) ? 3 : 0;
-    return { left: `calc(${pct(a)} - 4px)`, width: `calc(${pct(b - a)} + ${8 - gap}px)` };
+    return { left: `calc(${pct(along(a))} - 4px)`, width: `calc(${pct(along(b) - along(a))} + ${8 - gap}px)` };
   }
 
   // The playhead is moved straight on the element, a few times a second: it is one pixel or less at a time.
@@ -35,14 +58,19 @@
   onMount(() => {
     let at = -1;
     let el: HTMLElement | undefined;
+    let drawn: typeof row = null;
     const id = setInterval(() => {
       const total = app.timeline?.totalMs ?? 0;
       const now = total > 0 ? Math.min(1, app.clock.now() / total) : 0;
-      if (!head || (now === at && el === head)) return;
+      // The row gets its width a moment after it is there.
+      if (!head || (now === at && el === head && row === drawn)) return;
+      const went = now !== at && !app.playing;
       at = now;
       el = head;
+      drawn = row;
       // Its box is as wide as the map, so this is a share of the map.
-      head.style.transform = `translateX(${pct(now)})`;
+      head.style.transform = `translateX(${pct(along(now))})`;
+      if (row) swipe?.moved(along(now) * row.width, row, went);
     }, 100);
     return () => clearInterval(id);
   });
@@ -104,11 +132,13 @@
   <div
     class="sections"
     class:thin
+    class:swipe
+    style:width={row ? `${row.width}px` : undefined}
     role="group"
-    aria-label="Sections: click one to pick it for the loop, or drag across bars"
+    aria-label={swipe?.label ?? 'Sections: click one to pick it for the loop, or drag across bars'}
     bind:this={track}
     bind:clientWidth={width}
-    onpointerdown={parts.onDown}
+    onpointerdown={swipe ? undefined : parts.onDown}
   >
     {#each spans as s, i (i)}
       {@const speed = cleanOf(s)}
@@ -118,8 +148,8 @@
         data-space-plays
         class:full={parts.isFull(s)}
         class:last={i === spans.length - 1}
-        style:left={pct(s.start)}
-        style:--share={pct(s.end - s.start)}
+        style:left={pct(along(s.start))}
+        style:--share={pct(along(s.end) - along(s.start))}
         style:--paint="var({partVar(app.partColors[s.sectionIndex])})"
         style:--paint-line="var({partLineVar(app.partColors[s.sectionIndex])})"
         onclick={() => parts.pick(s)}
@@ -133,7 +163,7 @@
         {#if speed}<span class="clean"><span style:width="{Math.min(100, percent)}%"></span></span>{/if}
       </button>
     {/each}
-    {#each numbers as n (n.bar)}<span class="number" style:left={pct(n.at)} aria-hidden="true">{n.bar}</span>{/each}
+    {#each numbers as n (n.bar)}<span class="number" style:left={pct(along(n.at))} aria-hidden="true">{n.bar}</span>{/each}
     {#if loop}
       {@const f = frame(loop.firstBar, loop.lastBar)}
       <div class="loop" class:off={!loop.enabled} style:left={f.left} style:width={f.width} aria-hidden="true"></div>
@@ -144,7 +174,7 @@
     {/if}
     <div class="run" bind:this={head} aria-hidden="true"><div class="head"></div></div>
     {#each mates as { member, at } (member.id)}
-      <span class="mate" style:left={pct(at)} aria-hidden="true"><Avatar name={member.name || 'Bandmate'} color={member.color} size={22} said /></span>
+      <span class="mate" style:left={pct(along(at))} aria-hidden="true"><Avatar name={member.name || 'Bandmate'} color={member.color} size={22} said /></span>
     {/each}
   </div>
 {/if}
@@ -169,7 +199,7 @@
     padding: 0;
     border: 0;
     border-radius: 7px;
-    background: color-mix(in oklab, var(--paint) var(--map-quiet), var(--frame));
+    background-color: color-mix(in oklab, var(--paint) var(--map-quiet), var(--frame));
     color: var(--ink);
     font-size: 14px;
     font-weight: 700;
@@ -182,11 +212,11 @@
     width: max(2px, var(--share));
   }
   .span:hover:not(:disabled) {
-    background: color-mix(in oklab, var(--paint) calc(var(--map-quiet) + 8%), var(--frame));
+    background-color: color-mix(in oklab, var(--paint) calc(var(--map-quiet) + 8%), var(--frame));
   }
   .span.full,
   .span.full:hover:not(:disabled) {
-    background: var(--paint);
+    background-color: var(--paint);
     color: var(--on-paint);
   }
   .top,
@@ -240,6 +270,11 @@
       display: none;
     }
   }
+  @container (max-width: 7.2em) {
+    .swipe .top small {
+      display: none;
+    }
+  }
   @container (max-width: 64px) {
     .top,
     .clean {
@@ -277,6 +312,40 @@
     .sections.thin {
       height: 44px;
     }
+  }
+  /* A phone's: 44 high for a finger, drawn 30 high. */
+  .sections.swipe {
+    height: max(44px, 2em + 8px);
+    font-size: 12.5px;
+    touch-action: inherit;
+  }
+  .swipe .span {
+    gap: 3px;
+    padding: 7px 0;
+    border-radius: 7px / 14px;
+    background-clip: content-box;
+    font-size: 12.5px;
+    line-height: 1.28;
+  }
+  .swipe .span:focus-visible {
+    outline-offset: -10px;
+  }
+  .swipe :is(.top, .clean) {
+    margin: 0 5px;
+  }
+  .swipe .clean {
+    height: 3px;
+  }
+  .swipe .loop {
+    top: 3px;
+    bottom: 3px;
+  }
+  .swipe .head {
+    top: 1px;
+    bottom: 1px;
+  }
+  .swipe .mate {
+    top: -4px;
   }
   .number {
     position: absolute;

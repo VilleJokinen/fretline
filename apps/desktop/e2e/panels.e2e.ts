@@ -631,7 +631,7 @@ test('the band without a connection and in a room that is read-only, and someone
   await expect(page.getByRole('button', { name: 'Band: Only you here, 2 notes open' })).toBeVisible();
 });
 
-test('a phone: Mix is a sheet, Progress and the band lie over the tab, and Back or × closes them', async ({ browser }) => {
+test('a phone: Mix, Progress and the band are sheets, and Back or a tap above closes them', async ({ browser }) => {
   const page = await (await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })).newPage();
   await inBand(page);
   const more = page.getByRole('button', { name: 'More', exact: true });
@@ -640,7 +640,7 @@ test('a phone: Mix is a sheet, Progress and the band lie over the tab, and Back 
   const mix = panel(page, 'Mix');
   await expect(mix).toBeInViewport();
   await page.waitForTimeout(250);
-  const at = (await mix.boundingBox())!;
+  const at = (await page.locator('.panel-sheet').boundingBox())!;
   expect([at.x, at.width, Math.round(at.y + at.height)]).toEqual([0, 390, 844]);
   // A press above it closes it.
   await page.touchscreen.tap(195, 30);

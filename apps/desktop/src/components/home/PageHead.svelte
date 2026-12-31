@@ -1,26 +1,21 @@
-<!-- The top of a page: its name, the way to find a song, Import and New song. On a phone also the way to the other places. -->
+<!-- The top of a page: its name, the way to find a song, Import and New song. (A phone's: phone/PageTop.) -->
 <script lang="ts">
   import type { Snippet } from 'svelte';
   import type { App } from '../../app.svelte.ts';
   import { keyLabel, keyTip } from '../../shortcuts/shortcuts.ts';
   import Button from '../../ui/Button.svelte';
   import DownloadSimple from '../../ui/icons/DownloadSimple.svelte';
-  import List from '../../ui/icons/List.svelte';
   import MagnifyingGlass from '../../ui/icons/MagnifyingGlass.svelte';
   import Plus from '../../ui/icons/Plus.svelte';
 
   let {
     app,
     title,
-    phone,
-    onmenu,
     find,
     buttons,
   }: {
     app: App;
     title: string;
-    phone: boolean;
-    onmenu: () => void;
     /** Instead of the way to the search window: a field that narrows this page's list. */
     find?: Snippet;
     /** Instead of all that is here on Home and All songs: what a page of its own has to offer. */
@@ -28,8 +23,7 @@
   } = $props();
 </script>
 
-<header class:phone>
-  {#if phone}<Button kind="plain" class="go" icon={List} aria-haspopup="dialog" onclick={onmenu}>Menu</Button>{/if}
+<header>
   <h1 id="page-name">{title}</h1>
   {#if buttons}
     {@render buttons()}
@@ -37,14 +31,13 @@
     <div class="find">
       {#if find}{@render find()}{:else}
         <button class="search" aria-keyshortcuts="Control+K" onclick={() => (app.paletteOpen = true)}
-          ><MagnifyingGlass size={17} /><span class="words">Find a song or command</span>{#if !phone}<span class="keys" aria-hidden="true"
-              >{keyLabel(app, 'palette').replace('+', ' ')}</span
-            >{/if}</button
+          ><MagnifyingGlass size={17} /><span class="words">Find a song or command</span><span class="keys" aria-hidden="true">{keyLabel(app, 'palette').replace('+', ' ')}</span
+          ></button
         >
       {/if}
     </div>
     <Button size="large" icon={DownloadSimple} title={keyTip(app, 'Import a file', 'importFile')} onclick={() => app.pickFile()}>Import</Button>
-    {#if app.settings.display.tabEditor && !phone}
+    {#if app.settings.display.tabEditor}
       <Button size="large" icon={Plus} title={keyTip(app, 'New song', 'newSong')} onclick={() => app.run('newSong')}>New song</Button>
     {/if}
   {/if}
@@ -98,23 +91,11 @@
     font-size: 12.5px;
     white-space: nowrap;
   }
-  /* No room for all of it: the search gets a line of its own, on a phone with Import beside it. */
+  /* No room for all of it: the search gets a line of its own, */
   @media (max-width: 899px) {
     .find {
       order: 1;
       flex: 1 0 100%;
     }
-  }
-  .phone {
-    gap: 8px;
-    margin-bottom: 16px;
-  }
-  .phone h1 {
-    flex-basis: calc(100% - 110px);
-  }
-  .phone .find {
-    order: 0;
-    flex: 1 0 150px;
-    min-width: 0;
   }
 </style>

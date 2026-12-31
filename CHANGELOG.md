@@ -6,6 +6,7 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 
 ### Added
 
+- On a phone, Home, Songs, Bands and Settings are along the bottom. Home has your last song with one large button that practises the part furthest off, and your latest songs with their shapes. Bands lists all of your bands.
 - On a phone or tablet, Back closes the open window, menu or sheet instead of leaving Fretline.
 - Export any song as a standard file: Guitar Pro, MIDI, alphaTex or its own file. Open a song’s ⋯ menu and choose Export, or press Ctrl+Shift+E. It works for your own songs, imported files, demos and shared songs, on your own device, with no account, plan or connection. The Share window says what each format can't hold, and Settings → About and updates says what you can count on. A help page has a table of what each format keeps (`docs/help/exporting-songs.md`).
 - On a phone you can see the open song’s takes, listen to them and delete them: **Takes** in the ⋮ menu, or **Show takes** right after recording. A take shared with the band is deleted for everyone, so it asks first, here and in Tracks.
@@ -53,6 +54,11 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 
 ### Changed
 
+- The player on a phone is made for your thumb. Play is large, with the loop and the speed above it. The parts of the song are a row you swipe: tap one to pick it for the loop. Everything else, from the count-in to Share, is behind ⋮ at the top right.
+- On a phone, menus, Mix, Progress, the loop, the speed and the trainer come up from the bottom. Swipe them down to close them.
+- An invite link starts with who invited you to what, your name and Join. If you aren't signed in, you do that after Join and are in right away. On a phone nothing comes before it.
+- With text twice as large, a phone gives the player, its sheets and the pages the room they need, on more lines where one isn't enough. Only in the list of songs are names and details still cut short. The app also keeps clear of the notch and the home bar.
+- On a tablet, switches, the buttons in Details and the bar numbers in Tracks are easier to hit with a finger.
 - Share is one window with three ways: with your band, as a file, for another app. Starting a band with a song, who can edit, the takes that go in a file and every export format are steps inside it, and when the band is there the window shows the invite link. Ctrl+Shift+E still goes straight to the formats, and what each one leaves out is said before you save. When something stands in the way (offline, signed out, Bands has ended, listen-only), its card says so and has the button that helps.
 - A feature that needs Pro shows what you were about to do, what else comes with Pro, the price and what stays free. You can sign in there too.
 - Copy invite link in a band song’s menu copies the link at once.
@@ -142,6 +148,10 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 
 ### Fixed
 
+- Holding a finger on a bar or a song opens its menu and leaves it open when you lift the finger. On a phone or tablet it closed again at once, or pressed what was under your finger.
+- Turning a phone with a menu open keeps it open, and Back closes it instead of leaving the song.
+- A held Enter that closes a window over Edit no longer opens and closes Details until you let go.
+- The zoom keys do nothing in the Highway, which has no size. They changed the size of the page without showing it.
 - Record no longer hangs on “Starting” when a lost input comes back and the browser asks for the microphone again. Without an answer it stops after 3 seconds and says what it waits for.
 - One of your own songs that is loaded twice in quick succession keeps its list of takes, also when a take is added, renamed or recovered just then. The change could undo itself, or take the place of the whole list.
 - Browser version: when a take can’t be stored and another take is renamed or chosen at that moment, the list no longer names the new take without its audio. It waits under Save again, as always.
