@@ -107,4 +107,18 @@ test('the microphone is off when Tracks is left, however late the browser gets i
   await expect.poll(() => run('streams.length')).toBe(3);
   await expect.poll(live).toBe(0);
   expect(await run('fretline.rec.input')).toBeNull();
+  // The sound never starts: the microphone goes off all the same, when the answer comes after Tracks was left and before it.
+  await run('void (AudioContext.prototype.resume = () => new Promise(() => {}))');
+  await run('void fretline.rec.setOpen(true)');
+  await asked(4);
+  await run('void fretline.rec.setOpen(false)');
+  await run('asked[3]()');
+  await expect.poll(() => run('streams.length')).toBe(4);
+  await expect.poll(live).toBe(0);
+  await run('void fretline.rec.setOpen(true)');
+  await asked(5);
+  await run('asked[4]()');
+  await expect.poll(live).toBe(1);
+  await run('void fretline.rec.setOpen(false)');
+  await expect.poll(live).toBe(0);
 });

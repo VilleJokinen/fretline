@@ -119,8 +119,17 @@ export class WebRecorder implements RecorderBackend {
     // Everything that colours the signal is off (this is a guitar, not a voice call); a missing saved
     // device falls back to the default input.
     const { stream, fellBack } = await openStream((c) => navigator.mediaDevices.getUserMedia(c), device);
-    const ctx = new AudioContext({ latencyHint: 'interactive' });
+    const late = () => new Error('the input was closed meanwhile');
+    // The browser's question can be answered after the input was closed, or opened again.
+    if (turn !== this.turn) {
+      stream.getTracks().forEach((t) => t.stop());
+      throw late();
+    }
+    // From here on `close` turns the microphone off, also while the sound doesn't start.
+    this.stream = stream;
+    let ctx: AudioContext;
     try {
+      ctx = this.ctx = new AudioContext({ latencyHint: 'interactive' });
       const url = URL.createObjectURL(new Blob([WORKLET], { type: 'text/javascript' }));
       await ctx.audioWorklet.addModule(url);
       URL.revokeObjectURL(url);
@@ -133,20 +142,17 @@ export class WebRecorder implements RecorderBackend {
       });
       ctx.createMediaStreamSource(stream).connect(node);
       await ctx.resume();
-      // The browser's question can be answered after the input was closed, or opened again.
-      if (turn !== this.turn) throw new Error('the input was closed meanwhile');
+      if (turn !== this.turn) throw late();
       node.port.onmessage = (e: MessageEvent<Float32Array>) => this.onBlock(e.data);
       stream
         .getAudioTracks()[0]
         ?.addEventListener('ended', () =>
           this.errorFns.forEach((f) => f({ kind: 'deviceLost', message: 'The input was disconnected.', atMs: performance.now() })),
         );
-      this.ctx = ctx;
-      this.stream = stream;
       this.node = node;
     } catch (e) {
-      stream.getTracks().forEach((t) => t.stop());
-      void ctx.close();
+      // One that was overtaken is closed already.
+      if (turn === this.turn) void this.close();
       throw e;
     }
     this.recent = new Float32Array(historyLen(ctx.sampleRate));
