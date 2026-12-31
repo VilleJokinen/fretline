@@ -719,8 +719,8 @@ export class App {
       if (this.practiceMode) this.togglePracticeMode();
       if (this.playing) this.player?.pause();
       if (this.editing) void this.flushSave();
-      // The input is only open where its level can be seen.
-      if (this.mode === 'tracks') void this.rec?.setOpen(false);
+      // The input is only open where its level can be seen. Record that still waits for it waits no more.
+      if (this.mode === 'tracks' || this.recordAsked) void this.rec?.setOpen(false);
       this.contextMenu.close(false);
       this.dockPop = null;
       this.recordingPart = null;
@@ -4004,9 +4004,15 @@ export class App {
       });
     if (!this.requirePro('recording')) return;
     if (this.editing) this.setMode('play');
+    const song = this.current?.id;
     await rec.setOpen(true);
-    // Tracks was left, or Edit opened, before there was an input.
-    if (!rec.open) return;
+    // The song or Tracks was left, or Edit opened, before there was an input.
+    if (!rec.open || this.place !== 'song') return;
+    // Another song was opened, or is on its way.
+    if (this.current?.id !== song || (this.opening && this.opening !== song)) {
+      if (this.mode !== 'tracks') void rec.setOpen(false);
+      return;
+    }
     await rec.start();
     if (rec.status === 'idle' && rec.message) this.notify(rec.message);
     if (this.mode !== 'tracks') void rec.setOpen(false);

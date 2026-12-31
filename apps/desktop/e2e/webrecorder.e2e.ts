@@ -122,3 +122,59 @@ test('the microphone is off when Tracks is left, however late the browser gets i
   await run('void fretline.rec.setOpen(false)');
   await expect.poll(live).toBe(0);
 });
+
+test('Record, and then Home or another song before the browser gets its answer: no take begins there, and the microphone goes off', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const w = window as any;
+    w.asked = [];
+    w.streams = [];
+    navigator.mediaDevices.getUserMedia = async () => {
+      await new Promise<void>((done) => w.asked.push(done));
+      const stream = new AudioContext().createMediaStreamDestination().stream;
+      w.streams.push(stream);
+      return stream;
+    };
+  });
+  await songs.start(page);
+  const run = <T>(js: string) => page.evaluate(js) as Promise<T>;
+  const song = JSON.parse(readFileSync(FIXTURE, 'utf8'));
+  for (const title of ['First', 'Second']) {
+    song.meta.title = title;
+    await songs.importFile(page, { name: 'rec.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(song)) });
+    await expect.poll(() => run('fretline.current?.title')).toBe(title);
+  }
+  await expect.poll(() => run('!!fretline.score && fretline.soundFontReady'), { timeout: 20_000 }).toBe(true);
+  /** What the recorder did since Record was pressed. */
+  await run(`{
+    const { rec } = fretline, start = rec.start.bind(rec);
+    window.started = 0;
+    rec.start = () => (window.started++, start());
+  }`);
+  const nothing = async (answers: number) => {
+    await run(`asked[${answers - 1}]()`);
+    await expect.poll(() => run('streams.length')).toBe(answers);
+    await expect.poll(() => run('streams.filter((s) => s.getTracks().some((t) => t.readyState === "live")).length')).toBe(0);
+    expect(await run('[started, fretline.rec.status, fretline.rec.input, fretline.rec.open]')).toEqual([0, 'idle', null, false]);
+  };
+  await page.keyboard.press('Shift+R');
+  await expect.poll(() => run('asked.length')).toBe(1);
+  await page.keyboard.press('Control+b');
+  await expect.poll(() => run('fretline.place')).not.toBe('song');
+  await nothing(1);
+
+  await run('fretline.showSong()');
+  await page.keyboard.press('Shift+R');
+  await expect.poll(() => run('asked.length')).toBe(2);
+  await run('fretline.open(fretline.entries.find((s) => s.title === "First"))');
+  await expect.poll(() => run('[fretline.current.title, !!fretline.score]')).toEqual(['First', true]);
+  await nothing(2);
+
+  // There it is pressed again, and stays: the take begins.
+  await page.keyboard.press('Shift+R');
+  await expect.poll(() => run('asked.length')).toBe(3);
+  await run('asked[2]()');
+  await expect.poll(() => run('fretline.rec.status'), { timeout: 10_000 }).toBe('recording');
+  await run('fretline.rec.finish()');
+});
