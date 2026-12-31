@@ -24,8 +24,9 @@
   /** It stays the whole screen while another link is tried. */
   let first = $state(false);
   const full = $derived(first && app.smallScreen);
-  /** Join was pressed by someone who has to sign in first. */
-  let signing = $state(false);
+  /** Join was pressed by someone who has to sign in first: the link it was pressed for. */
+  let asked = $state('');
+  const signing = $derived(!!asked);
   let joinName = $state('');
   let win: Window;
   let inside = $state<HTMLElement>();
@@ -48,16 +49,21 @@
   );
 
   $effect.pre(() => {
-    if (!app.shared.joinOpen) return;
+    const open = app.shared.joinOpen;
     untrack(() => {
+      // However it was closed: signing in later, for something else, joins nothing.
+      asked = '';
+      if (!open) return;
       text = app.shared.pendingLink;
       first = fromLink = !!parseInvite(text);
-      signing = false;
       joinName = app.settings.profile.name;
       app.shared.error = null;
       app.shared.errorNeeds = null;
     });
   });
+
+  // Its shape was there first (public/theme-boot.js).
+  delete document.documentElement.dataset.invited;
 
   $effect(() => {
     if (app.shared.joinOpen) focusLead(untrack(() => inside)?.closest('dialog'));
@@ -73,11 +79,12 @@
     const n = joinName.trim();
     if (n && n !== app.settings.profile.name) app.updateSettings((s) => (s.profile.name = n));
     if (!signedIn) {
-      signing = true;
+      asked = text;
       return focusLead(inside?.closest('dialog'));
     }
     // Signing in brings this window back when it finds a link that waits: not after it was used.
-    if (await app.shared.join(text)) app.shared.pendingLink = '';
+    const link = text;
+    if ((await app.shared.join(link)) && app.shared.pendingLink === link) app.shared.pendingLink = '';
     // The button that was pressed is gone when something else has to be done first.
     if (app.shared.joinOpen) void focusNextStep(inside?.closest('dialog'));
   }
@@ -85,23 +92,37 @@
   $effect(() => {
     if (!signing || !signedIn) return;
     untrack(() => {
-      signing = false;
+      const link = asked;
+      asked = '';
+      if (!app.shared.joinOpen || link !== text) return;
       // When that didn't work, what to do about it.
       if (!already) void join().then(() => inside?.closest('dialog')?.querySelector<HTMLElement>('button.primary:not(:disabled)')?.focus());
     });
   });
   /** From signing in to the name and Join. */
   function back() {
-    signing = false;
+    asked = '';
     focusLead(inside?.closest('dialog'));
   }
   /** Another link than the one that didn't work. */
   function another() {
-    text = '';
-    fromLink = signing = false;
+    text = asked = '';
+    fromLink = false;
     app.shared.error = null;
     app.shared.errorNeeds = null;
     focusLead(inside?.closest('dialog'));
+  }
+  /** The browser's own way to close it (Back in Chrome on Android) goes a step back too. */
+  function cancels(node: HTMLElement) {
+    const dialog = node.closest('dialog')!;
+    const onCancel = (e: Event) => {
+      if (e.target !== dialog || !signing) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      back();
+    };
+    dialog.addEventListener('cancel', onCancel, true);
+    return () => dialog.removeEventListener('cancel', onCancel, true);
   }
   function onkeydown(e: KeyboardEvent) {
     if (e.key !== 'Enter') return;
@@ -148,7 +169,7 @@
   look={full ? 'full' : 'window'}
   onclose={closeJoin}
 >
-  <div class="join" bind:this={inside} use:escapeCancels={() => (signing ? back() : false)}>
+  <div class="join" bind:this={inside} {@attach cancels} use:escapeCancels={() => (signing ? back() : false)}>
     {#if !fromLink && !signing}
       <Field
         label="Invite link"
