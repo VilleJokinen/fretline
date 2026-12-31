@@ -156,6 +156,7 @@ All notable changes are listed here. Format based on [Keep a Changelog](https://
 - Browser version: when you leave Tracks while the browser asks for the microphone and answer it later, a take you record meanwhile is no longer cut off and lost.
 - The microphone no longer stays on when you leave Tracks before the input is open, or while a take is starting or being saved with Save again. Back in Tracks, the input opens again and its level shows.
 - Desktop app: an audio input that is slow to open no longer cuts off a take that you record from another one, and the app always records from the input it shows. If the slow one holds things up, Record says so after 3 seconds.
+- Browser version: Save again no longer lists a take twice when the song was loaded again since the first try. Deleting one of the two deleted both.
 - Record no longer hangs on “Starting” when a lost input comes back and the browser asks for the microphone again. Without an answer it stops after 3 seconds and says what it waits for.
 - One of your own songs that is loaded twice in quick succession keeps its list of takes, also when a take is added, renamed or recovered just then. The change could undo itself, or take the place of the whole list.
 - Browser version: when a take can’t be stored and another take is renamed or chosen at that moment, the list no longer names the new take without its audio. It waits under Save again, as always.

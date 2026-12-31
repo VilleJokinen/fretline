@@ -114,7 +114,9 @@ function withTrack(f: TakesFile, key: string, tt: TrackTakes): TakesFile {
   return { ...f, tracks };
 }
 
+/** Add a take, once: one that is listed already stays as it is. */
 export function addTake(f: TakesFile, key: string, take: Take, makeActive = true): TakesFile {
+  if (findTake(f, take.id)) return makeActive ? setActive(f, key, take.id) : f;
   const tt = trackTakes(f, key);
   return withTrack(f, key, { active: makeActive ? take.id : tt.active, takes: [...tt.takes, take] });
 }

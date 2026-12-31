@@ -771,6 +771,36 @@ describe('two things at once', () => {
       expect(t.takes()).toHaveLength(2);
     });
 
+    test('that list is loaded again, and then Save again: the take is in it once, with the name it was given', async () => {
+      for (const rename of [false, true]) {
+        const { t, first } = await twoTakes((x, id) => x.rec.rename(0, id, 'Solo'), [1, 3]);
+        await t.rec.songLoaded();
+        const id = t.rec.unsaved!.take.id;
+        expect(t.rec.takesOf(0).map((x) => x.id)).toEqual([first, id]);
+        if (rename) await t.rec.rename(0, id, 'Verse');
+        await t.rec.choose(0, first);
+        // Not even a try that fails takes away what is stored.
+        t.whileWriting(async (file) => {
+          if (file === 'takes.json') throw new Error('full');
+        });
+        await t.rec.saveUnsaved();
+        expect([t.takes().length, t.files.has(`song/${id}.wav`), !!t.rec.unsaved]).toEqual([2, true, true]);
+        t.whileWriting(async () => {});
+        await t.rec.saveUnsaved();
+        const name = rename ? 'Verse' : 'Take 2';
+        for (const list of [t.takes(), t.rec.takesOf(0)])
+          expect(list.map((x) => [x.id, x.name])).toEqual([
+            [first, 'Solo'],
+            [id, name],
+          ]);
+        expect(t.rec.message).toBe(`${name} saved.`);
+        expect([t.rec.unsaved, t.rec.activeOf(0)?.id]).toEqual([null, id]);
+        // Deleting it leaves the other one.
+        await t.rec.remove(0, id);
+        expect(t.takes().map((x) => x.id)).toEqual([first]);
+      }
+    });
+
     test('nothing waits behind it: neither half is left', async () => {
       const { t, first } = await twoTakes(async () => {});
       expect(t.takes().map((x) => x.id)).toEqual([first]);

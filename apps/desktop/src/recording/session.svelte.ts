@@ -2034,14 +2034,17 @@ export class RecordSession {
     await this.currentTakes(songId);
     await this.backend.write(songId, take.file, encodeWav({ sampleRate: TAKE_RATE, channels: [samples] }));
     let before: string | null = null;
+    // A list that couldn't be put right after the last try can have it already.
+    let listed: Take | undefined;
     try {
       await this.changeTakes(songId, (now) => {
         before = trackTakes(now, key).active;
-        take.name = nextTakeName(now, key);
+        listed = findTake(now, take.id);
+        take.name = listed?.name ?? nextTakeName(now, key);
         return addTake(now, key, take, plays);
       });
     } catch (e) {
-      if (!this.backend.spools) {
+      if (!this.backend.spools && !listed) {
         // Not listed and not stored: leave neither half behind.
         const without = (now: TakesFile): TakesFile => {
           const { file } = removeTake(now, key, take.id);
