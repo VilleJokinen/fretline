@@ -94,10 +94,10 @@ test.describe('text twice as large', () => {
   /** Text alone, as a browser that enlarges it does: every size that is set, doubled. The tab has its own zoom. */
   const enlarge = (page: Page) =>
     page.evaluate(() => {
-      const all = [...document.querySelectorAll<HTMLElement>('body *')]
-        // Once each: what is still there from the page before has it already, and what is inside it inherits it.
-        .filter((e) => (e.style.fontSize = e.style.lineHeight = '') === '' && !e.closest('.host, .layer, svg'))
-        .map((e) => ({ e, size: parseFloat(getComputedStyle(e).fontSize), line: getComputedStyle(e).lineHeight }));
+      const texts = [...document.querySelectorAll<HTMLElement>('body *')].filter((e) => !e.closest('.host, .layer, svg'));
+      // Once each: what is still there from the page before has it already, and what is inside it inherits it.
+      for (const e of texts) e.style.fontSize = e.style.lineHeight = '';
+      const all = texts.map((e) => ({ e, size: parseFloat(getComputedStyle(e).fontSize), line: getComputedStyle(e).lineHeight }));
       for (const { e, size, line } of all) {
         e.style.setProperty('font-size', `${size * 2}px`, 'important');
         if (line.endsWith('px')) e.style.setProperty('line-height', `${parseFloat(line) * 2}px`, 'important');

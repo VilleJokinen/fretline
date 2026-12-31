@@ -20,6 +20,7 @@
  *          (until step 11 the sections had other names: look was general, sound audio, bands sharing, and help is in about)
  *   05b    the pages: Home, All songs, a band and a first visit, and one notice in a song
  *   08b    Edit's toolbar, dock and saved state, on each kind of track and in each size
+ *   08c    a phone's pages and first screen of an invite link, also lying down and with text twice as large; a tablet, both ways up
  *   09     the band
  *   10     the website's home and price pages, the whole page
  *
@@ -42,7 +43,20 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { startBand, type Band } from './design-shots/band.ts';
 import { cleanUp, interrupted, onEnd } from './design-shots/cleanup.ts';
-import { app, fakeMicrophone, launch, LIGHT, NOW, PHONE, player, profile, SMALL, until, type Visit } from './design-shots/browser.ts';
+import {
+  app,
+  enlarge,
+  fakeMicrophone,
+  launch,
+  LIGHT,
+  NOW,
+  PHONE,
+  player,
+  profile,
+  SMALL,
+  until,
+  type Visit,
+} from './design-shots/browser.ts';
 
 const DESKTOP = join(import.meta.dirname, '..');
 const SITE = join(DESKTOP, '../site');
@@ -554,21 +568,29 @@ const press = (page: Page, name: string) => page.getByRole('dialog').getByRole('
 const SERVER = 'http://127.0.0.1:9';
 const signedIn = `a.updateSettings((s) => { s.sharing.server = '${SERVER}'; s.profile.name = 'Robin'; }); a.account.refresh = async () => {};
   a.account.saved = { accountId: 'acc', email: 'robin@example.com', server: '${SERVER}', cert: '' }; a.account.status = 'signedIn'; a.account.email = 'robin@example.com';`;
-const invited = `a.shared.pendingLink = 'https://example.com/?invite#s=${encodeURIComponent(SERVER)}&r=${'b'.repeat(64)}&i=${'x'.repeat(24)}&n=Mika&t=Harbour%20Lights'; a.shared.joinOpen = true;`;
+const inviteTo = (app: string, names = '&n=Mika&t=Harbour%20Lights') =>
+  `${app}?invite#s=${encodeURIComponent(SERVER)}&r=${'b'.repeat(64)}&i=${'x'.repeat(24)}${names}`;
+const invited = `a.shared.pendingLink = '${inviteTo('https://example.com/')}'; a.shared.joinOpen = true;`;
+const ended = "a.shared.errorStatus = 403; a.shared.error = 'This invite has expired or been used up.';";
 const joining: [string, string][] = [
   ['link', `${signedIn} ${invited}`],
   ['signin', `a.updateSettings((s) => { s.sharing.server = '${SERVER}'; s.profile.name = ''; }); ${invited}`],
   ['offline', `${signedIn} a.online = false; ${invited}`],
-  [
-    'expired',
-    `${signedIn} ${invited} await new Promise((r) => setTimeout(r, 500)); a.shared.errorStatus = 403; a.shared.error = 'This invite has expired or been used up.';`,
-  ],
+  ['expired', `${signedIn} ${invited} await new Promise((r) => setTimeout(r, 500)); ${ended}`],
   [
     'already',
     `${signedIn} a.shared.list = [{ id: 'shared-0', server: '${SERVER}', room: '${'b'.repeat(64)}', song: 's0', key: 'k', title: 'Harbour Lights', role: 'editor', me: 'me', addedAt: 1, seen: 1, latest: 1, band: { owner: 'Mika', color: '#e07bb5', members: 3 } }]; ${invited}`,
   ],
 ];
-for (const [name, code] of joining) add(`04-dialogs-join-${name}`, run(code));
+for (const [name, code] of joining)
+  add(
+    `04-dialogs-join-${name}`,
+    then(async (page) => {
+      await app(page, code);
+      // Signing in is the step after Join.
+      if (name === 'signin') await press(page, 'Join');
+    }),
+  );
 
 const newBass = async (page: Page) => {
   await app(page, "a.run('newSong');");
@@ -688,6 +710,72 @@ add(
   '08-phone-lying-menu',
   then((page) => page.getByRole('button', { name: 'More', exact: true }).click(), { options: LYING }),
 );
+
+// The pages along the bottom, an invite link, and the same with much larger text.
+const go = (page: string) => async (p: Page) => {
+  await quiet(p);
+  await app(p, `a.go('${page}');`);
+};
+for (const page of ['bands', 'settings']) add(`05b-${page}-phone`, then(go(page), { page: 'home', options: PHONE }));
+const PHONE_LIGHT = { ...PHONE, ...LIGHT };
+for (const page of ['home', 'songs', 'band'] as const) add(`08c-phone-light-${page}`, then(quiet, { page, options: PHONE_LIGHT }));
+for (const page of ['home', 'songs'] as const) add(`08c-phone-lying-${page}`, then(quiet, { page, options: LYING }));
+add('08c-phone-bands-none', async () => {
+  const page = await newVisitor(PHONE);
+  await app(page, "a.go('bands');");
+  return page;
+});
+/** A first visit from a link in a message. */
+const fromLink = (steps: (page: Page) => Promise<unknown>, options: BrowserContextOptions, names?: string) => async () => {
+  const page = await profile(browser, options);
+  await page.clock.setFixedTime(NOW);
+  await page.goto(inviteTo(URL_, names));
+  await page.getByRole('dialog').getByRole('button', { name: 'Join', exact: true }).waitFor();
+  await steps(page);
+  return page;
+};
+const nothing = async () => {};
+add('08c-phone-invite', fromLink(nothing, PHONE));
+add('08c-phone-invite-light', fromLink(nothing, PHONE_LIGHT));
+add('08c-phone-invite-lying', fromLink(nothing, LYING));
+add('08c-phone-invite-no-names', fromLink(nothing, PHONE, ''));
+add(
+  '08c-phone-invite-signin',
+  fromLink(async (page) => {
+    await app(page, `a.updateSettings((s) => (s.sharing.server = '${SERVER}'));`);
+    await press(page, 'Join');
+  }, PHONE),
+);
+add(
+  '08c-phone-invite-ended',
+  fromLink((page) => app(page, ended), PHONE),
+);
+add(
+  '08c-phone-invite-offline',
+  fromLink((page) => app(page, 'a.online = false;'), PHONE),
+);
+for (const page of ['home', 'songs', 'band'] as const)
+  add(
+    `08c-phone-large-${page}`,
+    then(async (p) => (await quiet(p), await enlarge(p)), { page, options: PHONE }),
+  );
+add('08c-phone-large-player', then(enlarge, { options: PHONE }));
+add('08c-phone-large-lying', then(enlarge, { options: LYING }));
+add('08c-phone-large-invite', fromLink(enlarge, PHONE));
+
+for (const [way, width, height] of [
+  ['', 768, 1024],
+  ['wide-', 1024, 768],
+] as const) {
+  const options = { viewport: { width, height }, hasTouch: true, isMobile: true };
+  for (const page of ['home', 'songs', 'band'] as const) add(`08c-tablet-${way}${page}`, then(quiet, { page, options }));
+  add(`08c-tablet-${way}settings`, then(go('settings'), { page: 'home', options }));
+  add(`08c-tablet-${way}play`, then(nothing, { options }));
+  add(`08c-tablet-${way}mix`, run("a.openPanel('mix');", { options }));
+  add(`08c-tablet-${way}edit`, then(edit, { options }));
+  add(`08c-tablet-${way}tracks`, run("a.setMode('tracks');", { options }));
+  add(`08c-tablet-${way}invite`, fromLink(nothing, options));
+}
 
 const BAND_VIEWS: [string, string | null][] = [
   ['09-band-play', "a.shared.rename(a.shared.conn.shared.room, 'Night Ferry');"],

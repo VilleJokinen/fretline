@@ -17,6 +17,19 @@ export const PHONE: BrowserContextOptions = {
 };
 export const LIGHT: BrowserContextOptions = { colorScheme: 'light' };
 
+/** The text alone twice as large, as a browser that enlarges it does. The tab keeps its size: it has a zoom of its own. */
+export async function enlarge(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const all = [...document.querySelectorAll<HTMLElement>('body *')]
+      .filter((e) => !e.closest('.host, .layer, svg'))
+      .map((e) => ({ e, size: parseFloat(getComputedStyle(e).fontSize), line: getComputedStyle(e).lineHeight }));
+    for (const { e, size, line } of all) {
+      e.style.setProperty('font-size', `${size * 2}px`, 'important');
+      if (line.endsWith('px')) e.style.setProperty('line-height', `${parseFloat(line) * 2}px`, 'important');
+    }
+  });
+}
+
 export async function launch(): Promise<Browser> {
   return chromium.launch({
     executablePath: process.env.CHROME_PATH || undefined,
