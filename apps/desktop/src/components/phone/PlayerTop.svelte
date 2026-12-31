@@ -15,7 +15,7 @@
 </script>
 
 <header class="topbar">
-  <button class="ghost" aria-label="Songs" data-layer={app.place === 'song' ? 'click' : undefined} onclick={() => app.go()}><CaretLeft size={20} /></button>
+  <button class="ghost songs" aria-label="Songs" data-layer={app.place === 'song' ? 'click' : undefined} onclick={() => app.go()}><CaretLeft size={20} /></button>
   <div class="name">
     <h1>{app.songTitle || PRODUCT_NAME}</h1>
     <PartYouPlay {app} under />

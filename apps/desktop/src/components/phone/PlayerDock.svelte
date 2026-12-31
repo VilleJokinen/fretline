@@ -13,7 +13,7 @@
   import PlayCluster from '../dock/PlayCluster.svelte';
   import RecordButton from '../dock/RecordButton.svelte';
   import SpeedChip from '../dock/SpeedChip.svelte';
-  import SectionBar from '../SectionBar.svelte';
+  import MapRow from './MapRow.svelte';
 
   let { app }: { app: App } = $props();
 
@@ -36,7 +36,7 @@
 </script>
 
 <footer class="transport" aria-label="Transport">
-  <div class="map"><SectionBar {app} swipe /></div>
+  <div class="map"><MapRow {app} /></div>
   <div class="chips">
     <LoopChip {app} {asking} waits={recording} />
     <SpeedChip {app} />

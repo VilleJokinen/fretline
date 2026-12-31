@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fakeBand, ROOM } from './fake-band.ts';
 import * as songs from './songs.ts';
+import { swipe } from './touch.ts';
 
 const SIZES = [
   { name: 'phone 320', width: 320, height: 640, touch: true },
@@ -80,9 +81,9 @@ test('shrinking to a phone while editing leaves Edit mode and says why', async (
   await expect(page.locator('.toast')).toHaveText('Editing needs a tablet or a computer.');
 });
 
-/** A side panel slides in: what is measured is where it ends. */
+/** A side panel slides in, or rises on a phone: what is measured is where it ends. */
 const slidIn = (page: Page) =>
-  page.locator('.side .panel').evaluate((e) => Promise.all(e.getAnimations().map((a) => a.finished)).then(() => {}));
+  page.locator('.side').evaluate((e) => Promise.all(e.getAnimations({ subtree: true }).map((a) => a.finished)).then(() => {}));
 
 for (const size of SIZES) {
   test.describe(`${size.name} (${size.width}×${size.height})`, () => {
@@ -95,15 +96,24 @@ for (const size of SIZES) {
       for (const name of ['Play', 'Back to the start'])
         await expect(page.locator('.transport').getByRole('button', { name, exact: true })).toBeInViewport();
 
-      // Phone: play, back to the start, loop and speed share one line.
-      if (size.width < 600) {
-        const tops = await page.locator('.transport').evaluate((t) =>
-          ['.play', '.loop', '.speed'].map((s) => {
+      // Phone: loop and speed side by side, 56 high, over the 68 px play button. Lying down all of it is one row, 56 high.
+      if (phone) {
+        const at = await page.locator('.transport').evaluate((t) =>
+          ['.play', 'button.loop', '.speed', '.sections'].map((s) => {
             const r = t.querySelector(s)!.getBoundingClientRect();
-            return Math.round(r.top + r.height / 2);
+            return { mid: r.top + r.height / 2, high: r.height };
           }),
         );
-        expect(Math.max(...tops) - Math.min(...tops)).toBeLessThanOrEqual(2);
+        const [play, loop, speed, map] = at as [(typeof at)[0], (typeof at)[0], (typeof at)[0], (typeof at)[0]];
+        expect(Math.abs(loop.mid - speed.mid)).toBeLessThanOrEqual(1);
+        if (size.width < 600) {
+          expect([play.high, loop.high, speed.high]).toEqual([68, 56, 56]);
+          expect(play.mid).toBeGreaterThan(loop.mid + 56);
+          expect(map.mid).toBeLessThan(loop.mid - 44);
+        } else {
+          expect((await page.locator('.transport').boundingBox())!.height).toBe(56);
+          for (const p of at) expect(Math.abs(p.mid - play.mid)).toBeLessThanOrEqual(1);
+        }
       }
 
       // The widest transport: an imported song (it records stats) with a loop on asks how each pass went.
@@ -121,7 +131,8 @@ for (const size of SIZES) {
         app.awaitingGrade = true;
         app.toast = null;
       });
-      if (!phone) await expect(page.locator('.transport').getByRole('button', { name: 'Again' })).toBeVisible();
+      for (const name of ['Again', 'Good'])
+        await expect(page.locator('.transport').getByRole('button', { name })).toBeInViewport({ ratio: 1 });
       expect(await problems(page, size.touch)).toEqual([]);
 
       // The pages, and on a phone the sheet with the navigation.
@@ -133,6 +144,8 @@ for (const size of SIZES) {
       if (phone) {
         await page.getByRole('button', { name: 'Menu', exact: true }).click();
         await expect(page.getByRole('dialog')).toBeVisible();
+        // It rises: what is measured is where it ends.
+        await page.locator('dialog[open]').evaluate((e) => Promise.all(e.getAnimations().map((a) => a.finished)).then(() => {}));
         expect(await problems(page, size.touch, 'dialog[open]')).toEqual([]);
         await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
       }
@@ -217,6 +230,22 @@ for (const size of SIZES) {
       if (phone) {
         await page.getByRole('button', { name: 'More', exact: true }).click();
         const menu = page.getByRole('dialog');
+        for (const name of [
+          /^Count-in/,
+          /^Click/,
+          /^Mute me/,
+          /^Trainer/,
+          /^Mix/,
+          /^Progress/,
+          /^Focus/,
+          /^Record/,
+          /^You play/,
+          /^Share/,
+          /^Search/,
+          /^Settings/,
+        ])
+          await expect(menu.getByRole('button', { name })).toBeVisible();
+        await menu.getByRole('button', { name: 'Edit on a bigger screen' }).click();
         await expect(menu.getByText('Editing needs a tablet or a computer.')).toBeVisible();
         expect(await problems(page, size.touch, 'dialog[open]')).toEqual([]);
         await menu.getByRole('button', { name: /^Mix/ }).click();
@@ -225,3 +254,55 @@ for (const size of SIZES) {
     });
   });
 }
+
+test.describe('the map on a phone', () => {
+  test.use({ viewport: { width: 320, height: 640 }, hasTouch: true, isMobile: true });
+
+  test('is a row to swipe: it follows the song, waits for the finger, and a tap picks a part', async ({ page }) => {
+    await open(page);
+    const row = page.locator('.map-row');
+    const left = () => row.evaluate((r) => Math.round(r.scrollLeft));
+    const parts = row.getByRole('button');
+    const widths = await parts.evaluateAll((all) => all.map((b) => b.getBoundingClientRect().width));
+    expect(Math.min(...widths)).toBeGreaterThanOrEqual(64);
+    expect(await row.evaluate((r) => r.scrollWidth - r.clientWidth)).toBeGreaterThan(20);
+    const last = (await parts.count()) - 1;
+    const seek = (share: number) =>
+      page.evaluate((x) => {
+        const a = (window as any).fretline;
+        a.seekTick(Math.round(a.timeline.bars.at(-1).endTick * x));
+      }, share);
+
+    await seek(0.99);
+    await expect(parts.nth(last)).toBeInViewport({ ratio: 0.9 });
+    await expect.poll(left).toBeGreaterThan(20);
+    await page.waitForTimeout(500);
+    const box = (await row.boundingBox())!;
+    const y = box.y + box.height / 2;
+    // Back to the first part with the finger. It stays there, though the song is at its end, and nothing was picked.
+    await swipe(page, [40, y], [315, y]);
+    await expect.poll(left).toBeLessThan(5);
+    await page.waitForTimeout(900);
+    expect(await left()).toBeLessThan(5);
+    await expect(row.locator('.loop')).toHaveCount(0);
+    // Further than it goes: the page stays (the browser's own Back begins like this).
+    await swipe(page, [40, y], [315, y]);
+    expect(await row.evaluate((r) => getComputedStyle(r).overscrollBehaviorX)).toBe('contain');
+    await expect(page.locator('.topbar')).toBeVisible();
+    await parts.first().tap();
+    await expect(row.locator('.loop')).toBeInViewport();
+    // Another place in the song is shown at once.
+    await seek(0.86);
+    await expect.poll(left).toBeGreaterThan(20);
+
+    // While it plays, the row waits for a moment after the finger, then goes along again.
+    await page.evaluate(() => (window as any).fretline.setSpeed(0.25));
+    await page.getByRole('button', { name: 'Play', exact: true }).tap();
+    await expect.poll(() => page.evaluate(() => (window as any).fretline.playing)).toBe(true);
+    await swipe(page, [40, y], [315, y]);
+    await expect.poll(left).toBeLessThan(5);
+    await page.waitForTimeout(1500);
+    expect(await left()).toBeLessThan(5);
+    await expect.poll(left, { timeout: 6000 }).toBeGreaterThan(20);
+  });
+});

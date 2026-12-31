@@ -366,13 +366,7 @@ add(
 );
 add(
   '06b-phone-part',
-  then(
-    async (page) => {
-      await page.getByRole('button', { name: /^More/ }).first().click();
-      await page.getByRole('button', { name: /^You play/ }).click();
-    },
-    { options: PHONE },
-  ),
+  then((page) => page.getByRole('button', { name: /the part you play$/ }).click(), { options: PHONE }),
 );
 add('06b-phone-loop', then(opened(/^Verse 1/), { options: PHONE }));
 add('06b-phone-speed', then(opened(/^Speed, /), { options: PHONE }));
@@ -671,6 +665,28 @@ for (const [screen, steps] of screens) {
 add(
   '08-phone-menu',
   then((page) => page.getByRole('button', { name: /^More/ }).first().click(), { options: PHONE }),
+);
+// The phone lying down, and what its ⋮ opens.
+const LYING = { ...PHONE, viewport: { width: 812, height: 375 } };
+const inMore = (name: RegExp) => async (page: Page) => {
+  await page.getByRole('button', { name: 'More', exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name }).click();
+};
+const asks = (page: Page) => app(page, 'a.loopSection(1, true); a.passCount = 4; a.awaitingGrade = true;');
+for (const [name, tile] of [
+  ['view', /^Tab view/],
+  ['trainer', /^Trainer/],
+] as const)
+  add(`08-phone-${name}`, then(inMore(tile), { options: PHONE }));
+add('08-phone-ask', then(asks, { options: PHONE }));
+add(
+  '08-phone-lying',
+  then(async () => {}, { options: LYING }),
+);
+add('08-phone-lying-ask', then(asks, { options: LYING }));
+add(
+  '08-phone-lying-menu',
+  then((page) => page.getByRole('button', { name: 'More', exact: true }).click(), { options: LYING }),
 );
 
 const BAND_VIEWS: [string, string | null][] = [

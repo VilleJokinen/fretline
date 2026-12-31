@@ -13,9 +13,11 @@
   import ChoiceBar from '../../ui/ChoiceBar.svelte';
   import SheetRow from '../../ui/SheetRow.svelte';
   import Switch from '../../ui/Switch.svelte';
+  import Tile from '../../ui/Tile.svelte';
   import Window from '../../ui/Window.svelte';
   import Article from '../../ui/icons/Article.svelte';
   import CaretLeft from '../../ui/icons/CaretLeft.svelte';
+  import CornersOut from '../../ui/icons/CornersOut.svelte';
   import GearSix from '../../ui/icons/GearSix.svelte';
   import Guitar from '../../ui/icons/Guitar.svelte';
   import MagnifyingGlass from '../../ui/icons/MagnifyingGlass.svelte';
@@ -24,6 +26,7 @@
   import UserPlus from '../../ui/icons/UserPlus.svelte';
   import Waveform from '../../ui/icons/Waveform.svelte';
   import DockTiles from '../dock/DockTiles.svelte';
+  import TrainerChip from '../dock/TrainerChip.svelte';
   import ZoomButtons from '../ZoomButtons.svelte';
 
   /** `from`: the button that opens it. */
@@ -42,6 +45,13 @@
     if (open) return;
     step = 'all';
     why = false;
+  });
+
+  // A take began: Stop is by the play controls.
+  let was = false;
+  $effect(() => {
+    if (recording && !was && open) onclose();
+    was = recording;
   });
 
   /** Close it first, at once, so that the focus is back on its button before what comes next. */
@@ -72,7 +82,10 @@
         {/if}
         <div class="switch"><Switch checked={app.settings.display.fretboard} onchange={() => app.run('fretboard')}>Fretboard</Switch></div>
       {:else}
-        <div class="tools"><DockTiles {app} {recording} {leave} /></div>
+        <div class="tools"><DockTiles {app} {recording} opens={(panel) => ({ onclick: () => leave(() => app.openPanel(panel)) })}>
+            {#snippet trainer()}<TrainerChip {app} asking={false} onpress={() => leave((opener) => (app.dockPop = { kind: 'trainer', opener }))} />{/snippet}
+            {#snippet focus()}<Tile icon={CornersOut} onclick={() => leave(() => app.togglePracticeMode())} tip="Focus" aria-label="Focus, practice mode">Focus</Tile>{/snippet}
+          </DockTiles></div>
         {#if part}
           <SheetRow icon={Guitar} end={tuningOf(app.player, part.track)} onclick={() => leave((at) => openFrom(app.contextMenu, at, 'You play', (m) => m.partItems(app)))}
             >You play {part.track.name}{part.more ? ` +${part.more}` : ''}</SheetRow

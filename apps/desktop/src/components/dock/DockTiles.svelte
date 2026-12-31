@@ -4,10 +4,11 @@
   and Focus (phone/More).
 -->
 <script lang="ts">
+  import type { Snippet } from 'svelte';
+  import type { HTMLButtonAttributes } from 'svelte/elements';
   import type { App } from '../../app.svelte.ts';
   import { keyLabel } from '../../shortcuts/shortcuts.ts';
   import { menuButton } from '../../menus/contextMenu.svelte.ts';
-  import CornersOut from '../../ui/icons/CornersOut.svelte';
   import ChartLineUp from '../../ui/icons/ChartLineUp.svelte';
   import DotsThree from '../../ui/icons/DotsThree.svelte';
   import HandTap from '../../ui/icons/HandTap.svelte';
@@ -17,25 +18,27 @@
   import Tile from '../../ui/Tile.svelte';
   import { panelButton } from '../panelButton.ts';
   import RecordButton from './RecordButton.svelte';
-  import TrainerChip from './TrainerChip.svelte';
 
   let {
     app,
     recording,
     tracks = false,
-    leave,
+    opens = (panel) => panelButton(app, panel),
+    trainer,
+    focus,
   }: {
     app: App;
     recording: boolean;
     /** Under the lanes of Tracks. */
     tracks?: boolean;
-    /** In a phone's More: closes it, before what a tile opens. `from` is the button that opens More. */
-    leave?: (then: (from: HTMLElement) => void) => void;
+    /** What a panel's button does: a phone's More closes first. */
+    opens?: (panel: 'mix' | 'progress') => HTMLButtonAttributes;
+    /** The two more tiles of a phone's More, in their places. */
+    trainer?: Snippet;
+    focus?: Snippet;
   } = $props();
 
   let more = $state<HTMLElement>();
-  /** The button of a side panel. */
-  const opens = (panel: 'mix' | 'progress') => (leave ? { onclick: () => leave(() => app.openPanel(panel)) } : panelButton(app, panel));
   // Something other than plain playback is going on: the closed Mix says so.
   const mixed = $derived(app.myPartMuted || app.mixer.some((t) => t.mute || t.solo));
 </script>
@@ -53,7 +56,7 @@
     <Tile icon={SpeakerSlash} on={app.myPartMuted} onclick={() => app.toggleMyPart()} tip="Mute me" keys={keyLabel(app, 'myPart')} aria-label="Mute me, play along">Mute me</Tile>
   {/if}
 </div>
-{#if leave}<TrainerChip {app} asking={false} onpress={() => leave((opener) => (app.dockPop = { kind: 'trainer', opener }))} />{/if}
+{@render trainer?.()}
 {#if !tracks}<div class="tiles apart">
   {#if !recording}
     {#if app.mixer.length}
@@ -64,7 +67,7 @@
     >
   {/if}
 </div>{/if}
-{#if leave}<Tile icon={CornersOut} onclick={() => leave(() => app.togglePracticeMode())} tip="Focus" aria-label="Focus, practice mode">Focus</Tile>{/if}
+{@render focus?.()}
 {#if app.rec}
   <div class="tiles extra" class:apart={!recording && !tracks}><RecordButton {app} rec={app.rec} running={recording} big={tracks} /></div>
 {:else if tracks}

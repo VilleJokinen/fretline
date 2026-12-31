@@ -19,7 +19,8 @@ async function load(page: Page) {
   await expect.poll(async () => page.evaluate(() => (window as any).fretline.score?.title), { timeout: 15_000 }).toBe('A11y E2E');
 }
 
-const audit = async (page: Page) => {
+/** `within`: only there, when the rest lies dimmed under it. */
+const audit = async (page: Page, within = 'body') => {
   // What is still fading in has less contrast than it will have: wait for its end.
   await page.evaluate(() =>
     Promise.all(
@@ -30,6 +31,7 @@ const audit = async (page: Page) => {
     ),
   );
   const r = await new AxeBuilder({ page })
+    .include(within)
     // The alphaTab score is an SVG/canvas drawing of notation; it is not text content axe can judge.
     .exclude('.scroller .host')
     .withTags(['wcag2a', 'wcag2aa', 'wcag21aa'])
@@ -185,8 +187,8 @@ for (const theme of ['dark', 'light'] as const) {
     await expect.poll(() => page.evaluate(() => !!(window as any).fretline?.score), { timeout: 15_000 }).toBe(true);
     await page.evaluate((t) => (window as any).fretline.setTheme(t), theme);
     const bad: string[] = [];
-    const check = async (name: string) => {
-      for (const v of await audit(page)) bad.push(`${name}: ${v}`);
+    const check = async (name: string, within?: string) => {
+      for (const v of await audit(page, within)) bad.push(`${name}: ${v}`);
     };
     await check('Player');
     await page.getByRole('button', { name: 'Songs', exact: true }).click();
@@ -201,7 +203,16 @@ for (const theme of ['dark', 'light'] as const) {
     await songs.toSong(page);
     await page.getByRole('button', { name: /^More/ }).click();
     await check('Menu');
+    await page.getByRole('button', { name: /^Tab view/ }).click();
+    await check('Tab view');
     await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+    for (const name of [/^Speed, /, /the part you play$/]) {
+      await page.getByRole('button', { name }).click();
+      await expect(page.locator('.sheet')).toBeVisible();
+      await check(String(name), '.sheet');
+      await page.keyboard.press('Escape');
+    }
     for (const [name, open] of [
       ['Mix', "window.fretline.panel = 'mix'"],
       ['Settings', 'window.fretline.settingsOpen = true'],
@@ -222,8 +233,8 @@ for (const theme of ['dark', 'light'] as const) {
       a.updateSettings((s: any) => (s.display.tabEditor = s.display.harmonize = true));
     }, theme);
     const bad: string[] = [];
-    const check = async (name: string) => {
-      for (const v of await audit(page)) bad.push(`${name}: ${v}`);
+    const check = async (name: string, within?: string) => {
+      for (const v of await audit(page, within)) bad.push(`${name}: ${v}`);
     };
     await page.evaluate(() => ((window as any).fretline.panel = 'mix'));
     await expect(page.getByRole('complementary', { name: 'Mix' })).toBeVisible();
@@ -369,8 +380,8 @@ for (const theme of ['dark', 'light'] as const) {
     await load(page);
     await page.evaluate((t) => (window as any).fretline.setTheme(t), theme);
     const bad: string[] = [];
-    const check = async (name: string) => {
-      for (const v of await audit(page)) bad.push(`${name}: ${v}`);
+    const check = async (name: string, within?: string) => {
+      for (const v of await audit(page, within)) bad.push(`${name}: ${v}`);
     };
     await page.getByRole('button', { name: 'Songs', exact: true }).click();
     await page.evaluate(() => (window as any).fretline.go('home'));
