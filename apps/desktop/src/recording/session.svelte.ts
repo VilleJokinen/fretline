@@ -1096,12 +1096,24 @@ export class RecordSession {
     if (!this.songId) return;
     const t = this.takesOf(index).find((x) => x.id === takeId);
     if (t && !this.mayChange(t)) return this.refuse(t);
-    const file = setOffset(this.takes, this.keyOf(index), takeId, offsetMs);
+    const key = this.keyOf(index);
+    const move = (now: TakesFile) => setOffset(now, key, takeId, offsetMs);
     // A hand nudge after lining up is the user's call now: Undo would throw it away.
     if (this.alignUndo?.id === takeId) this.alignUndo = null;
-    this.takes = file;
+    this.takes = move(this.takes);
     this.apply();
-    this.scheduleSave();
+    if (!this.reading) return this.scheduleSave();
+    // The takes are being read again, without this: it is done once more in what comes.
+    await this.moveTake(this.songId, move).catch((e) => (this.message = `Saving takes failed: ${errText(e)}`));
+  }
+
+  /** Change where a take plays, store it, and play it from there. */
+  private async moveTake(songId: string, move: (now: TakesFile) => TakesFile): Promise<void> {
+    try {
+      await this.changeTakes(songId, move);
+    } finally {
+      this.apply();
+    }
   }
 
   /** Offsets change in quick steps: save once they settle. */
@@ -1435,20 +1447,21 @@ export class RecordSession {
         return;
       }
       // The take may have been nudged while the analysis ran: move it by the shift found.
-      const now = trackTakes(this.takes, key).takes.find((t) => t.id === take.id);
-      if (!now) return;
-      const before = now.offsetMs;
-      const file = setOffset(this.takes, key, take.id, before + res.deltaMs);
-      const after = trackTakes(file, key).takes.find((t) => t.id === take.id)!.offsetMs;
+      let before = NaN;
+      let after = NaN;
+      await this.moveTake(id, (now) => {
+        const moved = setOffset(now, key, take.id, (before = findTake(now, take.id)?.offsetMs ?? NaN) + res.deltaMs);
+        after = findTake(moved, take.id)?.offsetMs ?? NaN;
+        return Math.abs(after - before) < 0.5 ? now : moved;
+      });
+      if (Number.isNaN(after) || id !== this.songId) return;
       if (Math.abs(after - before) < 0.5) {
         this.alignUndo = null;
         this.message = `${take.name} is already on the grid (${matched}).`;
         return;
       }
-      const stored = this.changeTakes(id, () => file);
-      this.apply();
-      await stored;
-      this.alignUndo = { key, id: take.id, before, after };
+      // Moved by hand since: that is the user's call, as in nudge().
+      this.alignUndo = findTake(this.takes, take.id)?.offsetMs === after ? { key, id: take.id, before, after } : null;
       this.message = `Lined up ${take.name} with the tab: offset ${fmtMs(before)} → ${fmtMs(after)} (${matched}).`;
     } catch (e) {
       this.message = `“Line up with the tab” failed: ${errText(e)}`;
@@ -1463,12 +1476,9 @@ export class RecordSession {
     const id = this.songId;
     this.alignUndo = null;
     if (!u || !id) return;
-    const take = trackTakes(this.takes, u.key).takes.find((t) => t.id === u.id);
+    const take = findTake(this.takes, u.id);
     if (!take) return;
-    const file = setOffset(this.takes, u.key, u.id, u.before);
-    const stored = this.changeTakes(id, () => file);
-    this.apply();
-    await stored;
+    await this.moveTake(id, (now) => setOffset(now, u.key, u.id, u.before));
     this.message = `${take.name}'s offset is back at ${fmtMs(u.before)}.`;
   }
 

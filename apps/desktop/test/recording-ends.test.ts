@@ -1514,3 +1514,70 @@ describe('a band’s song', () => {
     expect(t.sent).toEqual([]);
   });
 });
+
+describe('a take is moved while the song is loaded again', () => {
+  /** Take A plays quarter notes 40 ms late; its list takes 60 ms to read from now on. */
+  async function late() {
+    const t = setup();
+    const beats = Array.from({ length: 32 }, (_, i) => i * (BAR_TICKS / 4));
+    Object.assign(t.player, { noteStartTicks: () => beats });
+    const audio = new Float32Array(8 * BAR_MS * 48);
+    beats.forEach((_, i) => {
+      for (let f = 0; f < 9600; f++) audio[(i * 500 + 40) * 48 + f] = Math.sin(f * 0.03) * Math.exp(-f / 2000) * 0.8;
+    });
+    const take = (id: string) => ({ id, name: id, file: `${id}.wav`, createdAt: '', startMs: 0, offsetMs: 0, durationMs: 8 * BAR_MS });
+    const list = addTake(addTake(emptyTakes(), '#0', take('B')), '#0', take('A'));
+    t.files.set('song/takes.json', new TextEncoder().encode(serializeTakes(list)));
+    for (const id of ['A', 'B']) t.files.set(`song/${id}.wav`, encodeWav({ sampleRate: RATE, channels: [audio] }));
+    await t.rec.songLoaded();
+    t.whileReading((file) => Bun.sleep(file === 'takes.json' ? 60 : 0));
+    const both = () => [t.takes(), t.rec.takesOf(0)].map((l) => l.map((x) => `${x.name} ${Math.round(x.offsetMs)}`).join());
+    /** Where the take that plays is heard. */
+    const heard = () => (t.rec.player as unknown as { voices: Map<number, { startMs: number }> }).voices.get(0)!.startMs;
+    return { ...t, both, heard };
+  }
+
+  test('by hand: the last step stays, is heard and is stored', async () => {
+    const t = await late();
+    const read = t.rec.songLoaded();
+    await Bun.sleep(5);
+    for (const ms of [-1, -2, -3]) void t.rec.nudge(0, 'A', ms);
+    // At once, too.
+    expect([t.rec.activeOf(0)?.offsetMs, t.heard()]).toEqual([-3, -3]);
+    await read;
+    await Bun.sleep(20);
+    expect(t.both()).toEqual(['B 0,A -3', 'B 0,A -3']);
+    expect(t.heard()).toBe(-3);
+  });
+
+  test('by “Line up with the tab”, and its Undo: what was changed meanwhile stays', async () => {
+    const t = await late();
+    const lined = t.rec.autoAlign(0, 'A');
+    const read = t.rec.songLoaded();
+    await Bun.sleep(5);
+    const renamed = t.rec.rename(0, 'B', 'Solo');
+    await Promise.all([lined, read, renamed]);
+    expect(t.rec.message).toStartWith('Lined up A with the tab: offset 0 ms → -');
+    const { offsetMs } = t.rec.activeOf(0)!;
+    expect(Math.abs(offsetMs + 40)).toBeLessThan(8);
+    expect(t.both()).toEqual(Array(2).fill(`Solo 0,A ${Math.round(offsetMs)}`));
+    expect(t.heard()).toBe(offsetMs);
+
+    const again = t.rec.songLoaded();
+    await Bun.sleep(5);
+    await Promise.all([t.rec.rename(0, 'B', 'Verse'), t.rec.undoAlign(), again]);
+    expect(t.both()).toEqual(['Verse 0,A 0', 'Verse 0,A 0']);
+    expect(t.heard()).toBe(0);
+  });
+
+  test('by hand just as the lined up take is stored: Undo wouldn’t throw that away', async () => {
+    const t = await late();
+    t.whileWriting(async () => {
+      t.whileWriting(async () => {});
+      void t.rec.nudge(0, 'A', 7);
+      await Bun.sleep(5);
+    });
+    await t.rec.autoAlign(0, 'A');
+    expect([t.rec.activeOf(0)?.offsetMs, t.rec.alignUndo]).toEqual([7, null]);
+  });
+});
