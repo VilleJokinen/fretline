@@ -29,7 +29,7 @@
   {#if step === 'pick'}
     <span
       ><b>Practise a part:</b>
-      {phone ? 'tap' : 'click'} a part at the bottom{section ? ` (like ${section})` : ''}{phone ? '.' : ', or drag across bars in the tab.'}</span
+      {phone ? 'tap' : 'click'} a part at the bottom{section ? ` (like ${section})` : ''}{phone ? '. Swipe the row to see them all.' : ', or drag across bars in the tab.'}</span
     >
   {:else if step === 'loop'}
     <!-- Already playing: Space would pause it. -->
@@ -40,7 +40,7 @@
   {:else if step === 'speed'}
     <span
       ><b>Slow it down:</b> <b>−</b> and <b>+</b> set the speed, or
-      {#if phone}<b>Trainer</b> in the ⋮ menu{:else}<b>Trainer</b> (<kbd>T</kbd>){/if} starts slow and speeds up each time round.</span
+      {#if phone}<b>Trainer</b> behind <b>⋮</b>{:else}<b>Trainer</b> (<kbd>T</kbd>){/if} starts slow and speeds up each time round.</span
     >
   {:else}
     <span><b>That's it.</b> The loop plays at {Math.round(app.speed * 100)} %. Settings → Look brings these tips back.</span>

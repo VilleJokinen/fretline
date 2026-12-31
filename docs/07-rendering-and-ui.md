@@ -4,7 +4,7 @@
 
 ## Places
 
-The app is always in one of a few places (`app.place`): on a page, **Home**, **All songs**, a **band**'s or **Settings**, or in the open **song**. A page has the navigation on the left and lies on one card; in a song there is no list, and the tab has the full width.
+The app is always in one of a few places (`app.place`): on a page, **Home**, **All songs**, a **band**'s or **Settings**, or in the open **song**. A page has the navigation on the left and lies on one card; in a song there is no list, and the tab has the full width. [On a phone](#on-a-phone) the navigation is along the bottom, and **Bands**, the list of them, is a page too.
 
 - **Start.** Home is on screen before the player and the sounds are loaded; the last song loads behind it. An invite link, a file dropped on the app or opened with it, and a song opened by a connected program lead straight into the song. The desktop app asks its shell whether such a file or command waits while it reads its settings (`opens_song`), so it starts in the song and the last song isn't loaded first. When nothing comes of it (the file is gone), Home shows after all.
 - **The song stays loaded behind a page** (`.app.behind`: hidden, at its full size, so it isn't drawn again). Going back to it is instant, and it is as it was left: place, loop, speed, view and mode. `app.go(page)` leaves it: playback pauses, Focus ends, panels close, and the recording input closes. While a take is being recorded the app asks first, and *Stop and leave* keeps the take.
@@ -40,6 +40,20 @@ The app is always in one of a few places (`app.place`): on a page, **Home**, **A
 - **Rename the band** gives it a name on this device (`SharedSong.called`). Nobody else sees it: a band has no name on the server, only its owner's.
 - **Leave** says what goes from this device. The owner can't leave: they make someone else the owner, or delete the band for everyone.
 - Someone who may only listen sees no Add and no Invite. A band that is read-only, out of reach, or that shut this device out says so in a [notice](#notices).
+
+### On a phone
+
+A phone has pages of its own (`components/phone/`, loaded only there), put together from the same parts.
+
+- **Home, Songs, Bands and Settings** are along the bottom, on every page. They are the places of the navigation elsewhere (`components/home/places.ts`). The one you are on, pressed again, goes to the top of its page.
+- **Home** has the last song on a card with one large button, then the five latest songs, each with its shape and when it was played, then the band's news and the week. A tap on a name opens the song; holding it opens its menu. *Search* and *+* (import a file, join or start a band) are at the top.
+- **Bands** lists every band with how many people and songs it has. Without one it says what a band is for, with *Join with a link* and *Start a band*.
+- **Settings** has *Help* beside its heading.
+- **Back** goes from the song to the page it was opened from, from a band to the bands (or to Home, when it was opened there), from Settings to the page before, from the others to Home, and then leaves. A window, sheet or menu closes first (`platform/backCloses.ts`).
+
+### An invite link
+
+Opened from a link, the window *Join* says who invited you to what ("Mika invited you to Harbour Lights"), asks for your name, and has *Join*. On a phone it is the whole screen, and nothing of the app is seen before it. Whoever isn't signed in does that after *Join*, in the same window, and is in as soon as the code is right. The names come from the link; without them it says "their band" or "a band".
 
 ### A song's row
 
@@ -171,7 +185,9 @@ The browser build is opened on tablets and phones. Nothing may be clipped or off
 | Below 1280 px, on a page | Home and a band's page have one column: what is beside the songs elsewhere is under them. A narrow list leaves out the level, then key, tempo and last played (sort them in the ⋯ menu). |
 | Below 1100 px (tablets, small windows) | A side panel lies over the card. Below 1024 px the loop says only "Bars 3–6". |
 | Below 900 px (a touch screen: below 1024 px) | The dock has two rows: play, loop and speed, then the tiles. |
-| Phone (below 600 px wide, or at most 500 px high and below 1024 px wide) | A player of its own (`components/phone/`, loaded only there): the score, the section map as a row to swipe, loop and speed, then the time, play and back to the start. The part you play is under the song's name. Everything else is in the sheet behind ⋮: Count-in, Click, Mute me, Trainer, Mix, Progress, Focus and Record as tiles, then the part you play, *Tab view* (Page, Strip or Highway, the zoom, the fretboard), the band's notes, takes, Share, Search and Settings. Menus, pop-ups and side panels are sheets at the bottom edge too ([38](38-design.md#parts-to-build-with)). Editing is not available, and ⋮ says why. Lying down the map and the controls share one row of 56 px. On a page the navigation is in a sheet behind *Menu*. Back goes from the song to the page, from All songs to Home, and then leaves; a window, sheet or menu closes first. |
+| Phone (below 600 px wide, or at most 500 px high and below 1024 px wide) | A player of its own (`components/phone/`, loaded only there): the score, the section map as a row to swipe, loop and speed, then the time, play and back to the start. The part you play is under the song's name. Everything else is in the sheet behind ⋮: Count-in, Click, Mute me, Trainer, Mix, Progress, Focus and Record as tiles, then the part you play, *Tab view* (Page, Strip or Highway, the zoom, the fretboard), the band's notes, takes, Share, Search and Settings. Menus, pop-ups and side panels are sheets at the bottom edge too ([38](38-design.md#parts-to-build-with)). Editing is not available, and ⋮ says why. Lying down the map and the controls share one row of 56 px. The pages are [a phone's own](#on-a-phone) too. |
+
+With text twice as large nothing on a phone is cut off: the blocks of the map grow, the loop and the speed go under each other, and names take a second line. Windows and pages keep clear of a notch and the home bar.
 
 On touch screens (`pointer: coarse`) controls are at least 44 px; the blocks of the section map are 48 px high but only as wide as their share of the song, except on a phone, where none is narrower than 65 px and the map scrolls.
 

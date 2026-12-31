@@ -95,7 +95,7 @@
         {/each}
       </ul>
     {:else}
-      <p class="note">This song has no takes. Record one from the ⋮ menu.</p>
+      <p class="note">This song has no takes. Press ⋮, then Record.</p>
     {/if}
 
     <!-- The message with Undo is behind this sheet, out of reach: it is repeated here. -->

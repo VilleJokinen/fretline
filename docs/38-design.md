@@ -156,7 +156,7 @@ All in `src/ui/`. A screen puts these together and adds only layout. If a screen
 | Menu | A list of things to do or pick from | A click, Esc, click outside |
 | Pop-up | Two or three settings of the button it hangs from | Esc, click outside |
 | Side panel | You need it while you play: mix, progress, band, details | Its button again, Esc, × |
-| Window | One job from start to finish, and the music can wait | Its buttons, Esc |
+| Window | One job from start to finish, and the music can wait. On a phone it covers the screen when it comes before anything else (an invite link). | Its buttons, Esc |
 | Sheet | On a phone, in place of a menu, a pop-up, a side panel and some windows | A swipe down, the handle, a tap above it, Back, Esc |
 | Page | Somewhere you go: Home, All songs, a band, Settings | The navigation |
 
@@ -246,6 +246,10 @@ In Edit and Tracks a row of tools, 66 high, is between the top bar and the card.
 The rows overlap: between 1024 and 1099 both the second and the third apply.
 
 **The phone player** (`components/phone/`) puts the same parts together for a thumb. On top are back, the song with the part you play under it, who is here, and ⋮. The card has 6 px at its sides. Under it the map is a row to swipe: no block is narrower than 65 px, it follows the song, and it waits three seconds after a finger moved it. Then come the loop and the speed side by side, and the time, play and back to the start. Again and Good, and Stop while a take is recorded, stand beside play. Everything else is in the sheet behind ⋮: eight tiles, then rows. Lying down the tab gets the height, and the map and the controls share one row.
+
+**The phone's pages** (`components/phone/`) lie on `frame`, without a card around them; only the last song on Home has one. The heading is 26, with its buttons at the right. Along the bottom, 74 high with a line above, are Home, Songs, Bands and Settings: an icon of 24 over a word of 12, and the one you are on has the filled icon and its word in ink. Lying down the word stands beside the icon and the bar is 48 high. A row on Home is 68 high: play, the name over the song's shape, and when it was played. An invite link has the whole screen, with its heading at 26 and its buttons as wide as the text, 50 high (`Window` with `look="full"`).
+
+**Much larger text** (200 %) is met with sizes in `em` in container queries, so what doesn't fit side by side goes under each other. Text in the tab grows with the tab's own zoom.
 
 ## The floor
 
