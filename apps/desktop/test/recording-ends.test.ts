@@ -947,7 +947,7 @@ describe('Tracks is left while the browser asks for the microphone', () => {
   /** An input that is on while it is open, and that waits for an answer from now on. `lose`: the open one is lost and asked for again. */
   async function asking() {
     const t = setup();
-    const { open, close, onLevel } = t.backend;
+    const { open, close } = t.backend;
     let on = false;
     let answer: (() => void)[] = [];
     let level: ((l: { peak: number; rms: number }) => void) | null = null;
@@ -963,7 +963,7 @@ describe('Tracks is left while the browser asks for the microphone', () => {
     t.backend.onLevel = (async (fn: typeof level) => {
       level = fn;
       return () => (level = null);
-    }) as never as typeof onLevel;
+    }) as never;
     let asks = false;
     await t.rec.setOpen(true);
     const x = {
