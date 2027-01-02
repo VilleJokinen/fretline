@@ -1,6 +1,6 @@
 # 20. Tab editor usability review
 
-Status: research, 2026-12-11. Items 1–12 are implemented: quick wins 1–7 in PRs 137–143, then 10 (PR 144), 8 (PR 145), 9 (PR 146), 11 (PR 147) and 12 as an optional mode with overwrite still the default (PR 148). Ville chose not to do 13 and 14 for now. Item 10's Shift+click chord entry isn't needed: clicking another string on the same beat already adds to the chord. The redesign (docs/design/08-edit.md) moved the parts: the toolbar shows the next note's length as the length that is on, the insert state and the caret are in the dock, the warnings in the top bar, the empty song's hint lies on the tab, and the inspector's three rows of fields are a details panel beside the tab.
+Status: research, 2026-12-11. Items 1–12 are implemented: quick wins 1–7 in PRs 137–143, then 10 (PR 144), 8 (PR 145), 9 (PR 146), 11 (PR 147) and 12 as an optional mode with overwrite still the default (PR 148). Ville chose not to do 13 and 14 for now. Item 15 (2027-01-02) is planned. Item 10's Shift+click chord entry isn't needed: clicking another string on the same beat already adds to the chord. The redesign (docs/design/08-edit.md) moved the parts: the toolbar shows the next note's length as the length that is on, the insert state and the caret are in the dock, the warnings in the top bar, the empty song's hint lies on the tab, and the inspector's three rows of fields are a details panel beside the tab.
 
 **Verdict.** The editor is fast for someone who already knows Guitar Pro: its keys copy GP's, bars can never be wrong, every edit autosaves, and undo and history are solid. It is **not** intuitive for a first-time user. Two flaws in the core note entry flow make the first minute confusing:
 
@@ -90,6 +90,17 @@ Size: S ≈ under a day, M ≈ 1–3 days, L ≈ a week. Ranked by how much conf
 
     Mostly a table plus settings UI, but every key needs tests. (L)
 14. **First-run walkthrough.** A five-step overlay the first time someone opens Edit mode, covering fret, length, next beat, technique and play. Only after 1–6 are done, because those remove most of the need. (M)
+
+### Planned
+
+15. **Loudness for a whole selection.** Asked for by Ville on 2027-01-02, not built. Select several notes or whole bars, pick a loudness in the details panel, and it applies to all of them. Today the choice only changes the beat at the caret, even with a selection. (M)
+    - The menu is the same as for one note: *Same as before* and ppp to fff. If the selection holds more than one loudness, the button says *Mixed*.
+    - A loudness carries on until the next one. So picking p writes it on the first selected note and removes other loudness marks inside the selection. The first note after the selection gets the loudness it had before written on it, unless it has its own, so the rest of the song doesn't change.
+    - *Same as before* removes every loudness mark in the selection, so it follows the note before it. What comes after the selection still keeps its loudness.
+    - It works on guitar, bass, drum and keys tracks, and changes only the track being edited. One undo step takes it all back.
+    - Loudness belongs to a beat, so all the notes of a chord change together.
+    - Also offer Loudness in the right-click menu of a selection and in Ctrl+K.
+    - Tests: part of a bar, several bars, a selection that ends at the song's last note, one that already has marks in it, and bars that are repeated or used more than once in the song.
 
 ### Not recommended
 
